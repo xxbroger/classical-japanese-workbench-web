@@ -623,9 +623,57 @@
   };
 
   // --------------------------------------------------------------------------
-  // 5. MULTI-PROVIDER BROWSER AI ENGINE (7 DIRECT-FETCH PROVIDERS)
+  // 5. MULTI-PROVIDER BROWSER AI ENGINE (DIRECT-FETCH + LOCAL CLI BRIDGE)
   // --------------------------------------------------------------------------
+  const LOCAL_CLI_PROVIDER_IDS = new Set(["antigravity", "claude_code", "codex"]);
+  const DEFAULT_CLI_BRIDGE_URL = "http://localhost:8787";
+
   const AI_PROVIDERS = [
+    {
+      id: "antigravity",
+      name: "Google Antigravity (Local CLI Bridge)",
+      requiresKey: false,
+      isLocalCli: true,
+      cliCommand: "agy",
+      defaultModel: "auto",
+      presetModels: [
+        "auto",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash"
+      ],
+      defaultBaseURL: DEFAULT_CLI_BRIDGE_URL,
+      supportsVision: true
+    },
+    {
+      id: "claude_code",
+      name: "Claude Code (Local CLI Bridge)",
+      requiresKey: false,
+      isLocalCli: true,
+      cliCommand: "claude",
+      defaultModel: "sonnet",
+      presetModels: [
+        "sonnet",
+        "opus",
+        "haiku"
+      ],
+      defaultBaseURL: DEFAULT_CLI_BRIDGE_URL,
+      supportsVision: true
+    },
+    {
+      id: "codex",
+      name: "OpenAI Codex (Local CLI Bridge)",
+      requiresKey: false,
+      isLocalCli: true,
+      cliCommand: "codex",
+      defaultModel: "default",
+      presetModels: [
+        "default",
+        "gpt-5",
+        "o3"
+      ],
+      defaultBaseURL: DEFAULT_CLI_BRIDGE_URL,
+      supportsVision: true
+    },
     {
       id: "gemini",
       name: "Google Gemini",
@@ -744,7 +792,13 @@
           ? saved.activeProvider
           : "gemini",
         selectedModels: { ...defaults, ...((saved && saved.selectedModels) || {}) },
-        customBaseURL: (saved && saved.customBaseURL) ? saved.customBaseURL : "http://localhost:11434/v1"
+        customBaseURL: (saved && saved.customBaseURL) ? saved.customBaseURL : "http://localhost:11434/v1",
+        cliBridgeURL: (saved && saved.cliBridgeURL) ? saved.cliBridgeURL : DEFAULT_CLI_BRIDGE_URL,
+        cliPaths: {
+          antigravity: (saved && saved.cliPaths && saved.cliPaths.antigravity) || "",
+          claude_code: (saved && saved.cliPaths && saved.cliPaths.claude_code) || "",
+          codex: (saved && saved.cliPaths && saved.cliPaths.codex) || ""
+        }
       };
     }
     if (!aiKeysCache) {
@@ -777,14 +831,50 @@
     return `${k.slice(0, 4)}…${k.slice(-4)}`;
   }
 
+  async function probeLocalCliBridgeHealth() {
+    await ensureAiStoreLoaded();
+    const base = String(aiConfigCache.cliBridgeURL || DEFAULT_CLI_BRIDGE_URL).replace(/\/+$/, "");
+    const qs = new URLSearchParams();
+    const paths = aiConfigCache.cliPaths || {};
+    if (paths.antigravity) qs.set("antigravityPath", paths.antigravity);
+    if (paths.claude_code) qs.set("claude_codePath", paths.claude_code);
+    if (paths.codex) qs.set("codexPath", paths.codex);
+    const url = `${base}/health${qs.toString() ? "?" + qs.toString() : ""}`;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1100);
+    try {
+      const resp = await fetch(url, { method: "GET", signal: ctrl.signal });
+      if (!resp.ok) return { connected: false, cli: {} };
+      const json = await resp.json();
+      if (json && json.ok) {
+        return { connected: true, version: json.version || "", cli: json.cli || {} };
+      }
+      return { connected: false, cli: {} };
+    } catch (_) {
+      return { connected: false, cli: {} };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function getAiConfigPayload() {
     await ensureAiStoreLoaded();
+    const bridgeHealth = await probeLocalCliBridgeHealth();
+    const cliStatus = bridgeHealth.cli || {};
+    const cliPaths = aiConfigCache.cliPaths || {};
     const providers = AI_PROVIDERS.map(p => {
       const k = String(aiKeysCache[p.id] || "").trim();
+      const cliEntry = cliStatus[p.id] || { available: false, path: "" };
       return {
         id: p.id,
         name: p.name,
         requiresKey: p.requiresKey,
+        isLocalCli: Boolean(p.isLocalCli),
+        cliCommand: p.cliCommand || "",
+        cliBridgeConnected: Boolean(bridgeHealth.connected),
+        cliAvailable: Boolean(bridgeHealth.connected && cliEntry.available),
+        cliDetectedPath: cliEntry.path || "",
+        cliCustomPath: cliPaths[p.id] || "",
         hasKey: Boolean(k),
         maskedKey: maskKeyPreview(k),
         selectedModel: aiConfigCache.selectedModels[p.id] || p.defaultModel,
@@ -796,8 +886,10 @@
     return {
       activeProvider: aiConfigCache.activeProvider,
       customBaseURL: aiConfigCache.customBaseURL,
-      antigravityPath: "",
-      antigravityDetectedPath: "",
+      cliBridgeURL: aiConfigCache.cliBridgeURL || DEFAULT_CLI_BRIDGE_URL,
+      cliBridgeConnected: Boolean(bridgeHealth.connected),
+      antigravityPath: cliPaths.antigravity || "",
+      antigravityDetectedPath: (cliStatus.antigravity && cliStatus.antigravity.path) || "",
       providers
     };
   }
@@ -824,6 +916,22 @@
     const pid = providerId || aiConfigCache.activeProvider;
     const desc = AI_PROVIDERS.find(p => p.id === pid);
     if (!desc) return [];
+    if (LOCAL_CLI_PROVIDER_IDS.has(pid)) {
+      const base = String(aiConfigCache.cliBridgeURL || DEFAULT_CLI_BRIDGE_URL).replace(/\/+$/, "");
+      const customPath = (aiConfigCache.cliPaths && aiConfigCache.cliPaths[pid]) || "";
+      const qs = new URLSearchParams({ provider: pid });
+      if (customPath) qs.set("binaryPath", customPath);
+      try {
+        const json = await checkFetchResponse(await fetch(`${base}/models?${qs.toString()}`, { method: "GET" }));
+        const list = Array.isArray(json && json.models) ? json.models : [];
+        return list.length ? list : desc.presetModels;
+      } catch (err) {
+        if (/failed to fetch|networkerror/i.test(String(err))) {
+          throw new Error(`Local CLI Bridge is not running at ${base}. Start it in Terminal with: python3 scripts/local_cli_bridge.py`);
+        }
+        throw err;
+      }
+    }
     const apiKey = String(aiKeysCache[pid] || "").trim();
     if (desc.requiresKey && !apiKey) {
       throw new Error(`No API key saved for ${desc.name}. Paste your API key first.`);
@@ -893,6 +1001,49 @@
     activeAbortControllers.add(controller);
 
     try {
+      if (LOCAL_CLI_PROVIDER_IDS.has(desc.id)) {
+        const base = String(aiConfigCache.cliBridgeURL || DEFAULT_CLI_BRIDGE_URL).replace(/\/+$/, "");
+        const reqId = `cjw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        const customPath = (aiConfigCache.cliPaths && aiConfigCache.cliPaths[desc.id]) || "";
+        controller.signal.addEventListener("abort", () => {
+          fetch(`${base}/cancel`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ requestId: reqId })
+          }).catch(() => {});
+        }, { once: true });
+        let json;
+        try {
+          json = await checkFetchResponse(await fetch(`${base}/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: desc.id,
+              model,
+              systemPrompt,
+              messages,
+              binaryPath: customPath,
+              requestId: reqId
+            }),
+            signal: controller.signal
+          }));
+        } catch (err) {
+          if (/failed to fetch|networkerror/i.test(String(err))) {
+            throw new Error(`Could not reach Local CLI Bridge at ${base}. Run \`python3 scripts/local_cli_bridge.py\` (or double-click start-cli-bridge.command) first.`);
+          }
+          throw err;
+        }
+        const reply = String((json && json.reply) || "").trim();
+        if (!reply) throw new Error(`${desc.name} returned an empty response.`);
+        return {
+          reply,
+          providerName: desc.name,
+          modelUsed: model,
+          truncated: Boolean(json && json.truncated),
+          finishReason: (json && json.finishReason) || "stop"
+        };
+      }
+
       if (desc.id === "gemini") {
         const cleanModel = model.replace(/^models\//, "");
         const url = `${desc.defaultBaseURL}/models/${encodeURIComponent(cleanModel)}:generateContent`;
@@ -1462,6 +1613,16 @@
         }
         if (typeof body.customBaseURL === "string" && body.customBaseURL.trim()) {
           aiConfigCache.customBaseURL = body.customBaseURL.trim();
+        }
+        if (typeof body.cliBridgeURL === "string" && body.cliBridgeURL.trim()) {
+          aiConfigCache.cliBridgeURL = body.cliBridgeURL.trim();
+        }
+        if (!aiConfigCache.cliPaths) aiConfigCache.cliPaths = {};
+        if (typeof body.antigravityPath === "string") {
+          aiConfigCache.cliPaths.antigravity = body.antigravityPath.trim();
+        }
+        if (typeof body.provider === "string" && LOCAL_CLI_PROVIDER_IDS.has(body.provider) && typeof body.cliPath === "string") {
+          aiConfigCache.cliPaths[body.provider] = body.cliPath.trim();
         }
         await persistAiStore();
         return getAiConfigPayload();

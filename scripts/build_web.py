@@ -762,6 +762,157 @@ def transform_ai_agent_js(raw: str) -> str:
         "(Saved Locally in Browser)",
         out,
     )
+
+    # Wire Local CLI Bridge (Antigravity, Claude Code, Codex) into ai-agent.js settings UI
+    if "cliBridgeURL" not in out:
+        out = out.replace(
+            '  if (typeof cfg.antigravityDetectedPath === "string") aiState.antigravityDetectedPath = cfg.antigravityDetectedPath;',
+            '  if (typeof cfg.antigravityDetectedPath === "string") aiState.antigravityDetectedPath = cfg.antigravityDetectedPath;\n'
+            '  if (typeof cfg.cliBridgeURL === "string") aiState.cliBridgeURL = cfg.cliBridgeURL;\n'
+            '  if (typeof cfg.cliBridgeConnected === "boolean") aiState.cliBridgeConnected = cfg.cliBridgeConnected;',
+            1,
+        )
+        out = out.replace(
+            """  const agyPathInp = document.getElementById("ai_antigravity_path_inp");
+  const statusEl = document.getElementById(`ai_key_status_${providerId}`);
+
+  const rawKey = keyInp ? keyInp.value.trim() : "";
+  const modelVal = modelInp ? modelInp.value.trim() : "";
+  const customBaseURL = customUrlInp ? customUrlInp.value.trim() : undefined;
+  const antigravityPath = agyPathInp ? agyPathInp.value.trim() : undefined;""",
+            """  const agyPathInp = document.getElementById("ai_antigravity_path_inp");
+  const cliPathInp = document.getElementById(`ai_cli_path_inp_${providerId}`);
+  const cliBridgeUrlInp = document.getElementById("ai_cli_bridge_url_inp");
+  const statusEl = document.getElementById(`ai_key_status_${providerId}`);
+
+  const rawKey = keyInp ? keyInp.value.trim() : "";
+  const modelVal = modelInp ? modelInp.value.trim() : "";
+  const customBaseURL = customUrlInp ? customUrlInp.value.trim() : undefined;
+  const antigravityPath = agyPathInp ? agyPathInp.value.trim() : undefined;
+  const cliPath = cliPathInp ? cliPathInp.value.trim() : undefined;
+  const cliBridgeURL = cliBridgeUrlInp ? cliBridgeUrlInp.value.trim() : undefined;""",
+            1,
+        )
+        out = out.replace(
+            """      cfg = await nativeBridge.invoke("aiUpdatePrefs", {
+        provider: providerId,
+        model: modelVal || undefined,
+        customBaseURL,
+        antigravityPath
+      });""",
+            """      cfg = await nativeBridge.invoke("aiUpdatePrefs", {
+        provider: providerId,
+        model: modelVal || undefined,
+        customBaseURL,
+        antigravityPath,
+        cliPath,
+        cliBridgeURL
+      });""",
+            1,
+        )
+        out = out.replace(
+            "async function clearAiProviderKeyFromSettings(providerId) {",
+            """async function refreshLocalCliBridgeStatus() {
+  if (!nativeBridge.isAvailable) return;
+  const urlInp = document.getElementById("ai_cli_bridge_url_inp");
+  const cliBridgeURL = urlInp ? urlInp.value.trim() : undefined;
+  const cfg = await nativeBridge.invoke("aiUpdatePrefs", { cliBridgeURL });
+  applyAiConfigPayload(cfg);
+  if (typeof renderSettingsModalBody === "function") renderSettingsModalBody();
+}
+
+async function clearAiProviderKeyFromSettings(providerId) {""",
+            1,
+        )
+
+        old_prov_block = """    const isAgy = p.id === "antigravity";
+    let badge;
+    if (isAgy) {
+      badge = aiState.antigravityDetectedPath
+        ? `<span class="ai-key-pill is-ok" title="${escapeHtml(aiState.antigravityDetectedPath)}">agy CLI Ready</span>`
+        : `<span class="ai-key-pill">agy CLI Not Found</span>`;
+    } else if (!p.requiresKey) {
+      badge = `<span class="ai-key-pill is-ok">Local / Optional Key</span>`;
+    } else if (p.hasKey) {
+      badge = `<span class="ai-key-pill is-ok">Key Saved (${escapeHtml(p.maskedKey)})</span>`;
+    } else {
+      badge = `<span class="ai-key-pill">No Key</span>`;
+    }
+
+    const leftInputHtml = isAgy
+      ? `<input type="text" id="ai_antigravity_path_inp" value="${escapeHtml(aiState.antigravityPath || "")}" placeholder="${aiState.antigravityDetectedPath ? "Auto: " + escapeHtml(aiState.antigravityDetectedPath) : "Path to agy binary (auto-detected if in PATH)…"}" style="padding:5px 8px;font-size:12px;border:1px solid var(--border-strong);border-radius:6px;">`
+      : `<input type="password" id="ai_key_inp_${escapeHtml(p.id)}" placeholder="${p.hasKey ? "Enter new key to replace…" : (p.requiresKey ? "Paste API key (saved locally in browser)…" : "Optional Bearer key…")}" style="padding:5px 8px;font-size:12px;border:1px solid var(--border-strong);border-radius:6px;">`;
+
+    return `
+      <div class="settings-card-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="radio" name="aiActiveProvRadio" ${p.id === aiState.activeProvider ? "checked" : ""} onchange="onChangeAiProvider('${safeId}')">
+            <strong>${escapeHtml(p.name)}</strong>
+          </label>
+          ${badge}
+        </div>
+        ${isAgy ? `<div class="settings-card-sub" style="margin-top:-2px;">Uses your signed-in local <code>agy</code> CLI session — no API key needed. Run <code>agy</code> once in Terminal to sign in.</div>` : ""}"""
+
+        new_prov_block = """    const isLocalCli = Boolean(p.isLocalCli) || p.id === "antigravity";
+    const cliCmd = p.cliCommand || (p.id === "antigravity" ? "agy" : p.id);
+    let badge;
+    if (isLocalCli) {
+      if (p.cliAvailable) {
+        badge = `<span class="ai-key-pill is-ok" title="${escapeHtml(p.cliDetectedPath || "")}">${escapeHtml(cliCmd)} CLI Ready</span>`;
+      } else if (p.cliBridgeConnected) {
+        badge = `<span class="ai-key-pill">${escapeHtml(cliCmd)} CLI Not Found</span>`;
+      } else {
+        badge = `<span class="ai-key-pill">Bridge Offline</span>`;
+      }
+    } else if (!p.requiresKey) {
+      badge = `<span class="ai-key-pill is-ok">Local / Optional Key</span>`;
+    } else if (p.hasKey) {
+      badge = `<span class="ai-key-pill is-ok">Key Saved (${escapeHtml(p.maskedKey)})</span>`;
+    } else {
+      badge = `<span class="ai-key-pill">No Key</span>`;
+    }
+
+    const leftInputHtml = isLocalCli
+      ? `<input type="text" id="ai_cli_path_inp_${escapeHtml(p.id)}" value="${escapeHtml(p.cliCustomPath || "")}" placeholder="${p.cliDetectedPath ? "Auto: " + escapeHtml(p.cliDetectedPath) : "Optional path to " + escapeHtml(cliCmd) + " binary (auto-detected)…"}" style="padding:5px 8px;font-size:12px;border:1px solid var(--border-strong);border-radius:6px;">`
+      : `<input type="password" id="ai_key_inp_${escapeHtml(p.id)}" placeholder="${p.hasKey ? "Enter new key to replace…" : (p.requiresKey ? "Paste API key (saved locally in browser)…" : "Optional Bearer key…")}" style="padding:5px 8px;font-size:12px;border:1px solid var(--border-strong);border-radius:6px;">`;
+
+    const cliHintHtml = isLocalCli
+      ? `<div class="settings-card-sub" style="margin-top:-2px;">Uses your signed-in local <code>${escapeHtml(cliCmd)}</code> CLI via the Local CLI Bridge — no API key needed.</div>`
+      : "";
+
+    return `
+      <div class="settings-card-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="radio" name="aiActiveProvRadio" ${p.id === aiState.activeProvider ? "checked" : ""} onchange="onChangeAiProvider('${safeId}')">
+            <strong>${escapeHtml(p.name)}</strong>
+          </label>
+          ${badge}
+        </div>
+        ${cliHintHtml}"""
+
+        out = out.replace(old_prov_block, new_prov_block, 1)
+        out = out.replace(
+            "${(!isAgy && p.hasKey) ?",
+            "${(!isLocalCli && p.hasKey) ?",
+            1,
+        )
+
+        # Add compact Local CLI Bridge status bar inside AI Providers settings card
+        bridge_banner = """      <div class="settings-card-row" style="flex-direction:column;align-items:stretch;gap:6px;background:var(--paper-soft, rgba(0,0,0,0.025));">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>Local CLI Bridge (Antigravity · Claude Code · Codex)</strong>
+          <span class="ai-key-pill ${aiState.cliBridgeConnected ? "is-ok" : ""}">${aiState.cliBridgeConnected ? "Bridge Connected" : "Bridge Offline"}</span>
+        </div>
+        <div class="settings-card-sub">Run <code>python3 scripts/local_cli_bridge.py</code> (or double-click <code>start-cli-bridge.command</code>) to connect your local CLIs without API keys.</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input type="text" id="ai_cli_bridge_url_inp" value="${escapeHtml(aiState.cliBridgeURL || "http://localhost:8787")}" placeholder="http://localhost:8787" style="flex:1;padding:5px 8px;font-size:12px;border:1px solid var(--border-strong);border-radius:6px;">
+          <button type="button" class="btn btn-sm" onclick="refreshLocalCliBridgeStatus()">Test Bridge</button>
+        </div>
+      </div>
+      ${provRows}"""
+        out = out.replace("      ${provRows}", bridge_banner, 1)
     return out
 
 
