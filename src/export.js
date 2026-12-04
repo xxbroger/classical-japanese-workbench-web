@@ -138,14 +138,24 @@ function splitKuntenMarksBlock(marks) {
   return { kaeri, okuri };
 }
 
+const WARICHU_EXPORT_RE = /\(\(([\s\S]+?)\)\)|（（([\s\S]+?)））/g;
+
 function formatJapaneseRubyForMarkdown(raw) {
   const resolved = resolveJapaneseForExport(raw);
   if (!resolved) return "";
-  return resolved
+  const wSlots = [];
+  const withSlots = resolved.replace(WARICHU_EXPORT_RE, (_, a, b) => {
+    const body = String(a !== undefined ? a : b).trim().replace(/[|｜]/g, "｜");
+    const idx = wSlots.length;
+    wSlots.push(`<small>（${body}）</small>`);
+    return `\uE000WMD_${idx}\uE001`;
+  });
+  return withSlots
     .replace(EXPORT_FURIGANA_RE, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`)
     .replace(/\^((?:[一二三四上中下甲乙丙丁天地人]レ?)|レ)/g, (_, k) => `<sub>${k}</sub>`)
     .replace(/([\u3190-\u319f]+)/g, (_, k) => `<sub>${normalizeExportKaeri(k)}</sub>`)
-    .replace(/_([ァ-ヶーぁ-ん]+)/g, (_, o) => `<sup>${o}</sup>`);
+    .replace(/_([ァ-ヶーぁ-ん]+)/g, (_, o) => `<sup>${o}</sup>`)
+    .replace(/\uE000WMD_(\d+)\uE001/g, (_, idx) => wSlots[Number(idx)] || "");
 }
 
 function wTextRun(text, opts) {
@@ -218,7 +228,7 @@ function wKuntenRuns(marksBlock, opts) {
   return out;
 }
 
-function wJapaneseRuns(text, opts) {
+function wJapaneseRunsPlain(text, opts) {
   const str = String(text || "");
   if (!str) return "";
   EXPORT_JP_UNIT_RE.lastIndex = 0;
@@ -239,6 +249,32 @@ function wJapaneseRuns(text, opts) {
   }
   if (lastIdx < str.length) {
     out += wTextRun(str.slice(lastIdx), opts);
+  }
+  return out;
+}
+
+function wJapaneseRuns(text, opts) {
+  const str = String(text || "");
+  if (!str) return "";
+  if (!str.includes("((") && !str.includes("（（")) {
+    return wJapaneseRunsPlain(str, opts);
+  }
+  const baseSize = (opts && opts.size) || 22;
+  const warichuSize = Math.max(12, Math.round(baseSize * 0.65));
+  WARICHU_EXPORT_RE.lastIndex = 0;
+  let out = "";
+  let lastIdx = 0;
+  let m;
+  while ((m = WARICHU_EXPORT_RE.exec(str)) !== null) {
+    if (m.index > lastIdx) {
+      out += wJapaneseRunsPlain(str.slice(lastIdx, m.index), opts);
+    }
+    const inner = String(m[1] !== undefined ? m[1] : m[2]).trim().replace(/[|｜]/g, "");
+    out += wTextRun(`（${inner}）`, { ...opts, size: warichuSize });
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < str.length) {
+    out += wJapaneseRunsPlain(str.slice(lastIdx), opts);
   }
   return out;
 }
@@ -768,7 +804,7 @@ async function exportJsonBackup() {
 }
 
 function parseMarkdownRubyToParens(str) {
-  return String(str || "").replace(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/gi, "$1（$2）");
+  return String(str || "").replace(/<small>（([\s\S]*?)）<\/small>/gi, "(($1))").replace(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/gi, "$1（$2）");
 }
 
 function parsePlainMarkdownToDoc(mdStr, filename) {

@@ -695,7 +695,7 @@ function parseKunten(html) {
 }
 
 function stripParen(str) {
-  return stripKuntenMarks(String(str || "").replace(/（[^）]+）|\([^)]+\)/g, ""));
+  return stripKuntenMarks(String(str || "").replace(/\(\([\s\S]*?\)\)|（（[\s\S]*?））/g, "").replace(/（[^）]+）|\([^)]+\)/g, ""));
 }
 
 function escapeHtml(str) {
@@ -713,9 +713,47 @@ function getSentenceSnippet(rawText, maxLen) {
   return clean.length > limit ? clean.slice(0, limit) + "…" : clean;
 }
 
+function formatWarichuSubcol(text) {
+  let out = String(text || "");
+  out = out.replace(/(?:［([^］]{1,2})］|\[([^\]]{1,2})\])/g, (_, a, b) => `<span class="warichu-box">${a || b}</span>`);
+  out = parseFurigana(out);
+  out = parseKunten(out);
+  return out;
+}
+
+function splitWarichuBalanced(inner) {
+  const s = String(inner || "").trim();
+  const pipeIdx = s.search(/[|｜]/);
+  if (pipeIdx >= 0) {
+    return [s.slice(0, pipeIdx).trim(), s.slice(pipeIdx + 1).trim()];
+  }
+  // Tokenize so boxed sigla like ［考］ or [考] count as 1 balanced visual unit
+  const tokens = [];
+  const re = /［[^］]{1,2}］|\[[^\]]{1,2}\]|./gu;
+  let m;
+  while ((m = re.exec(s)) !== null) tokens.push(m[0]);
+  if (tokens.length <= 1) return [s, ""];
+  const mid = Math.ceil(tokens.length / 2);
+  return [tokens.slice(0, mid).join(""), tokens.slice(mid).join("")];
+}
+
+function renderWarichuBlock(inner) {
+  const [rightCol, leftCol] = splitWarichuBalanced(inner);
+  const rHtml = formatWarichuSubcol(rightCol);
+  const lHtml = leftCol ? formatWarichuSubcol(leftCol) : "";
+  return `<span class="warichu"><span class="warichu-col">${rHtml}</span>${lHtml ? `<span class="warichu-col">${lHtml}</span>` : ""}</span>`;
+}
+
 function renderJapaneseRich(raw, regPrefix) {
   if (!raw) return "";
   let html = escapeHtml(raw);
+
+  const warichuSlots = [];
+  html = html.replace(/\(\(([\s\S]+?)\)\)|（（([\s\S]+?)））/g, (_, a, b) => {
+    const idx = warichuSlots.length;
+    warichuSlots.push(renderWarichuBlock(a !== undefined ? a : b));
+    return `\uE000WARICHU_${idx}\uE001`;
+  });
 
   let varIdx = 0;
   html = html.replace(/\{\{([^|}]+)\|([^}]+)\}\}/g, (_, surf, note) => {
@@ -742,6 +780,9 @@ function renderJapaneseRich(raw, regPrefix) {
   html = parseFurigana(html);
   html = parseKunten(html);
   html = html.replace(/〴〵|〳〵|／〃＼/g, m => `<span class="kunoji">${m}</span>`);
+  if (warichuSlots.length) {
+    html = html.replace(/\uE000WARICHU_(\d+)\uE001/g, (_, idx) => warichuSlots[Number(idx)] || "");
+  }
   return html;
 }
 

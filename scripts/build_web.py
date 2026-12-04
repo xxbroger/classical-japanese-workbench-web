@@ -110,11 +110,160 @@ async function importMarkdownFromNewDocModal() {
       }"""
     if "if (!kakikudashiText && typeof rawPara.kakikudashiText" not in out:
         out = out.replace(old_kk_join, new_kk_join, 1)
+
+    # Support inline double-column warichū notes: ((right|left)) or ((auto-split)) with boxed sigla [考] / ［考］
+    if "function renderWarichuBlock(" not in out:
+        out = out.replace(
+            'function stripParen(str) {\n  return stripKuntenMarks(String(str || "").replace(/（[^）]+）|\\([^)]+\\)/g, ""));\n}',
+            'function stripParen(str) {\n  return stripKuntenMarks(String(str || "").replace(/\\(\\([\\s\\S]*?\\)\\)|（（[\\s\\S]*?））/g, "").replace(/（[^）]+）|\\([^)]+\\)/g, ""));\n}',
+            1,
+        )
+        old_rich = """function renderJapaneseRich(raw, regPrefix) {
+  if (!raw) return "";
+  let html = escapeHtml(raw);"""
+        new_rich = """function formatWarichuSubcol(text) {
+  let out = String(text || "");
+  out = out.replace(/(?:［([^］]{1,2})］|\\[([^\\]]{1,2})\\])/g, (_, a, b) => `<span class="warichu-box">${a || b}</span>`);
+  out = parseFurigana(out);
+  out = parseKunten(out);
+  return out;
+}
+
+function splitWarichuBalanced(inner) {
+  const s = String(inner || "").trim();
+  const pipeIdx = s.search(/[|｜]/);
+  if (pipeIdx >= 0) {
+    return [s.slice(0, pipeIdx).trim(), s.slice(pipeIdx + 1).trim()];
+  }
+  // Tokenize so boxed sigla like ［考］ or [考] count as 1 balanced visual unit
+  const tokens = [];
+  const re = /［[^］]{1,2}］|\\[[^\\]]{1,2}\\]|./gu;
+  let m;
+  while ((m = re.exec(s)) !== null) tokens.push(m[0]);
+  if (tokens.length <= 1) return [s, ""];
+  const mid = Math.ceil(tokens.length / 2);
+  return [tokens.slice(0, mid).join(""), tokens.slice(mid).join("")];
+}
+
+function renderWarichuBlock(inner) {
+  const [rightCol, leftCol] = splitWarichuBalanced(inner);
+  const rHtml = formatWarichuSubcol(rightCol);
+  const lHtml = leftCol ? formatWarichuSubcol(leftCol) : "";
+  return `<span class="warichu"><span class="warichu-col">${rHtml}</span>${lHtml ? `<span class="warichu-col">${lHtml}</span>` : ""}</span>`;
+}
+
+function renderJapaneseRich(raw, regPrefix) {
+  if (!raw) return "";
+  let html = escapeHtml(raw);
+
+  const warichuSlots = [];
+  html = html.replace(/\\(\\(([\\s\\S]+?)\\)\\)|（（([\\s\\S]+?)））/g, (_, a, b) => {
+    const idx = warichuSlots.length;
+    warichuSlots.push(renderWarichuBlock(a !== undefined ? a : b));
+    return `\\uE000WARICHU_${idx}\\uE001`;
+  });"""
+        out = out.replace(old_rich, new_rich, 1)
+        out = out.replace(
+            """  html = html.replace(/〴〵|〳〵|／〃＼/g, m => `<span class="kunoji">${m}</span>`);
+  return html;""",
+            """  html = html.replace(/〴〵|〳〵|／〃＼/g, m => `<span class="kunoji">${m}</span>`);
+  if (warichuSlots.length) {
+    html = html.replace(/\\uE000WARICHU_(\\d+)\\uE001/g, (_, idx) => warichuSlots[Number(idx)] || "");
+  }
+  return html;""",
+            1,
+        )
     return out
 
 
 def transform_export_js(raw: str) -> str:
     out = raw
+    # Support inline warichū ((right|left)) in Markdown and Word (.docx) exports
+    if "WARICHU_EXPORT_RE" not in out:
+        out = out.replace(
+            "function formatJapaneseRubyForMarkdown(raw) {",
+            """const WARICHU_EXPORT_RE = /\\(\\(([\\s\\S]+?)\\)\\)|（（([\\s\\S]+?)））/g;
+
+function formatJapaneseRubyForMarkdown(raw) {""",
+            1,
+        )
+        out = out.replace(
+            """  return resolved
+    .replace(EXPORT_FURIGANA_RE, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`)""",
+            """  const wSlots = [];
+  const withSlots = resolved.replace(WARICHU_EXPORT_RE, (_, a, b) => {
+    const body = String(a !== undefined ? a : b).trim().replace(/[|｜]/g, "｜");
+    const idx = wSlots.length;
+    wSlots.push(`<small>（${body}）</small>`);
+    return `\\uE000WMD_${idx}\\uE001`;
+  });
+  return withSlots
+    .replace(EXPORT_FURIGANA_RE, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`)""",
+            1,
+        )
+        out = out.replace(
+            """    .replace(/_([ァ-ヶーぁ-ん]+)/g, (_, o) => `<sup>${o}</sup>`);
+}""",
+            """    .replace(/_([ァ-ヶーぁ-ん]+)/g, (_, o) => `<sup>${o}</sup>`)
+    .replace(/\\uE000WMD_(\\d+)\\uE001/g, (_, idx) => wSlots[Number(idx)] || "");
+}""",
+            1,
+        )
+        out = out.replace(
+            'return String(str || "").replace(/<ruby>([^<]+)<rt>([^<]+)<\\/rt><\\/ruby>/gi, "$1（$2）");',
+            'return String(str || "").replace(/<small>（([\\s\\S]*?)）<\\/small>/gi, "(($1))").replace(/<ruby>([^<]+)<rt>([^<]+)<\\/rt><\\/ruby>/gi, "$1（$2）");',
+            1,
+        )
+        out = out.replace(
+            """function wJapaneseRuns(text, opts) {
+  const str = String(text || "");
+  if (!str) return "";
+  EXPORT_JP_UNIT_RE.lastIndex = 0;""",
+            """function wJapaneseRunsPlain(text, opts) {
+  const str = String(text || "");
+  if (!str) return "";
+  EXPORT_JP_UNIT_RE.lastIndex = 0;""",
+            1,
+        )
+        out = out.replace(
+            """  if (lastIdx < str.length) {
+    out += wTextRun(str.slice(lastIdx), opts);
+  }
+  return out;
+}""",
+            """  if (lastIdx < str.length) {
+    out += wTextRun(str.slice(lastIdx), opts);
+  }
+  return out;
+}
+
+function wJapaneseRuns(text, opts) {
+  const str = String(text || "");
+  if (!str) return "";
+  if (!str.includes("((") && !str.includes("（（")) {
+    return wJapaneseRunsPlain(str, opts);
+  }
+  const baseSize = (opts && opts.size) || 22;
+  const warichuSize = Math.max(12, Math.round(baseSize * 0.65));
+  WARICHU_EXPORT_RE.lastIndex = 0;
+  let out = "";
+  let lastIdx = 0;
+  let m;
+  while ((m = WARICHU_EXPORT_RE.exec(str)) !== null) {
+    if (m.index > lastIdx) {
+      out += wJapaneseRunsPlain(str.slice(lastIdx, m.index), opts);
+    }
+    const inner = String(m[1] !== undefined ? m[1] : m[2]).trim().replace(/[|｜]/g, "");
+    out += wTextRun(`（${inner}）`, { ...opts, size: warichuSize });
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < str.length) {
+    out += wJapaneseRunsPlain(str.slice(lastIdx), opts);
+  }
+  return out;
+}""",
+            1,
+        )
     # Upgrade parsePlainMarkdownToDoc to parse Firebase / legacy Markdown exports (Author, Metadata,
     # 原文, 書き下し, English Translation, Editorial Notes, and auto-mapped sentMeta/highlights)
     old_plain_parser = """function parsePlainMarkdownToDoc(mdStr, filename) {
@@ -913,6 +1062,72 @@ async function clearAiProviderKeyFromSettings(providerId) {""",
       </div>
       ${provRows ||"""
         out = out.replace("      ${provRows ||", bridge_banner, 1)
+
+    # Teach PDF AI extraction to transcribe inline double-column split notes (割注) as ((right|left))
+    if "((right|left))" not in out:
+        out = out.replace(
+            "for 送り仮名 (e.g., 不_ズ^レ知_ラ).`);",
+            "for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);",
+            1,
+        )
+        out = out.replace(
+            "- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page.",
+            "- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page (keep inline double-column split notes / 割注 inside primaryText using ((right|left)) rather than moving them to notes).",
+            1,
+        )
+    return out
+
+
+def transform_styles_css(raw: str) -> str:
+    out = raw
+    if ".warichu {" not in out:
+        out = out + """
+
+/* ============================================================================
+   INLINE WARICHU (割注 / DOUBLE-COLUMN SPLIT NOTES) & BOXED SIGLA (［考］)
+   ============================================================================ */
+.warichu {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  vertical-align: middle;
+  font-size: 0.54em;
+  line-height: 1.08;
+  letter-spacing: 0;
+  margin: 0.14em 0;
+  padding: 0 0.04em;
+  color: inherit;
+}
+
+.warichu-col {
+  display: block;
+  white-space: nowrap;
+}
+
+.warichu-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  padding: 0.04em 0.06em;
+  line-height: 1;
+  margin-block-end: 0.1em;
+  font-size: 0.92em;
+  box-sizing: border-box;
+}
+
+body.jp-horizontal .warichu {
+  margin: 0 0.16em;
+  padding: 0.02em 0;
+  vertical-align: middle;
+}
+
+body.jp-horizontal .warichu-box {
+  margin-block-end: 0;
+  margin-inline-end: 0.12em;
+}
+"""
     return out
 
 
@@ -922,7 +1137,7 @@ def sync_from_mac(mac_webui_dir: Path) -> None:
 
     SRC_DIR.mkdir(parents=True, exist_ok=True)
     copy_transforms = {
-        "styles.css": lambda s: s,
+        "styles.css": transform_styles_css,
         "seed-corpus.js": lambda s: s,
         "export.js": transform_export_js,
         "dictionary.js": transform_dictionary_js,
