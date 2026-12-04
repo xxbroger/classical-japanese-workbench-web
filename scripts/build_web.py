@@ -244,7 +244,9 @@ function wJapaneseRuns(text, opts) {
     return wJapaneseRunsPlain(str, opts);
   }
   const baseSize = (opts && opts.size) || 22;
-  const warichuSize = Math.max(12, Math.round(baseSize * 0.65));
+  const warichuSize = Math.max(11, Math.round(baseSize * 0.55));
+  const eaFont = (opts && opts.eaFont) || "Hiragino Mincho ProN";
+  const f = (opts && opts.font) || "Georgia";
   WARICHU_EXPORT_RE.lastIndex = 0;
   let out = "";
   let lastIdx = 0;
@@ -254,7 +256,8 @@ function wJapaneseRuns(text, opts) {
       out += wJapaneseRunsPlain(str.slice(lastIdx, m.index), opts);
     }
     const inner = String(m[1] !== undefined ? m[1] : m[2]).trim().replace(/[|｜]/g, "");
-    out += wTextRun(`（${inner}）`, { ...opts, size: warichuSize });
+    const colorXml = (opts && opts.color) ? `<w:color w:val="${opts.color}"/>` : "";
+    out += `<w:r><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${eaFont}"/>${colorXml}<w:sz w:val="${warichuSize}"/><w:szCs w:val="${warichuSize}"/><w:eastAsianLayout w:combine="true" w:combineBrackets="none"/></w:rPr><w:t xml:space="preserve">${xmlEscape(inner)}</w:t></w:r>`;
     lastIdx = m.index + m[0].length;
   }
   if (lastIdx < str.length) {
@@ -1063,17 +1066,21 @@ async function clearAiProviderKeyFromSettings(providerId) {""",
       ${provRows ||"""
         out = out.replace("      ${provRows ||", bridge_banner, 1)
 
-    # Teach PDF AI extraction to transcribe inline double-column split notes (割注) as ((right|left))
+    # Teach both PDF AI extraction paths AND the main AI Chat Agent to transcribe 割注 as ((right|left))
     if "((right|left))" not in out:
+        out = out.replace(
+            "  - **Textual / Witness Variants**: `{{base text|witness or collation note}}` (e.g., `{{諸楽|興福寺本「平城」}}`).",
+            "  - **Textual / Witness Variants**: `{{base text|witness or collation note}}` (e.g., `{{諸楽|興福寺本「平城」}}`).\n"
+            "  - **Inline Warichū (割注 / double-column split notes)**: `((right-column|left-column))` or `((auto-split))` (e.g., `((［考］恐有|脱字))` or `((［考］燒|恐悅))`). Boxed sigla like `［考］`, `［校］`, `［注］` inside `((...))` automatically render with a square frame. Never put 割注 in plain single parentheses `（...）`.",
+            1,
+        )
         out = out.replace(
             "for 送り仮名 (e.g., 不_ズ^レ知_ラ).`);",
             "for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);",
-            1,
         )
         out = out.replace(
             "- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page.",
             "- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page (keep inline double-column split notes / 割注 inside primaryText using ((right|left)) rather than moving them to notes).",
-            1,
         )
     return out
 

@@ -260,7 +260,9 @@ function wJapaneseRuns(text, opts) {
     return wJapaneseRunsPlain(str, opts);
   }
   const baseSize = (opts && opts.size) || 22;
-  const warichuSize = Math.max(12, Math.round(baseSize * 0.65));
+  const warichuSize = Math.max(11, Math.round(baseSize * 0.55));
+  const eaFont = (opts && opts.eaFont) || "Hiragino Mincho ProN";
+  const f = (opts && opts.font) || "Georgia";
   WARICHU_EXPORT_RE.lastIndex = 0;
   let out = "";
   let lastIdx = 0;
@@ -270,7 +272,8 @@ function wJapaneseRuns(text, opts) {
       out += wJapaneseRunsPlain(str.slice(lastIdx, m.index), opts);
     }
     const inner = String(m[1] !== undefined ? m[1] : m[2]).trim().replace(/[|｜]/g, "");
-    out += wTextRun(`（${inner}）`, { ...opts, size: warichuSize });
+    const colorXml = (opts && opts.color) ? `<w:color w:val="${opts.color}"/>` : "";
+    out += `<w:r><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${eaFont}"/>${colorXml}<w:sz w:val="${warichuSize}"/><w:szCs w:val="${warichuSize}"/><w:eastAsianLayout w:combine="true" w:combineBrackets="none"/></w:rPr><w:t xml:space="preserve">${xmlEscape(inner)}</w:t></w:r>`;
     lastIdx = m.index + m[0].length;
   }
   if (lastIdx < str.length) {

@@ -2014,7 +2014,7 @@ window.runRawModalPdfExtraction = async function(targetLayer, resumeFromPage) {
 
     const notesInstructionBlock = mapNotes
       ? `\nIMPORTANT — MAP ALL PDF NOTES TO THE TEXT:
-- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page.
+- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page (keep inline double-column split notes / 割注 inside primaryText using ((right|left)) rather than moving them to notes).
 - Strip inline superscript/circled note reference numbers (like ①, ②, 一, 二, 1, 2) out of "primaryText" so the main text reads cleanly.
 - For each note, place it in the "notes" array of the paragraph where its referenced term appears, setting "anchor" to the exact surface word or phrase in that paragraph's "primaryText" (omitting furigana parentheses and kunten marks) so the app can highlight and pin the note to its exact location in the text.`
       : "\nExclude editorial headnotes, footnotes, running page headers, page numbers, and modern line numbers from primaryText.";
@@ -2027,7 +2027,7 @@ window.runRawModalPdfExtraction = async function(targetLayer, resumeFromPage) {
       ? "Clean extracted English translation text for this paragraph."
       : (layer === "kakikudashi"
         ? `Clean 書き下し文 extracted from the PDF, ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."}`
-        : `Clean 原文 ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."} If the Kanbun PDF prints 返り点 (レ・一・二・上・下・一レ etc.) or 送り仮名 (small katakana at bottom-right), preserve them inline right after each kanji using ^レ, ^一, ^二, ^一レ, ^上, ^下 for 返り点 and _カタカナ (e.g. _ズ, _テ, _ナリ) for 送り仮名 (e.g., 不_ズ^レ知_ラ).`);
+        : `Clean 原文 ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."} If the Kanbun PDF prints 返り点 (レ・一・二・上・下・一レ etc.) or 送り仮名 (small katakana at bottom-right), preserve them inline right after each kanji using ^レ, ^一, ^二, ^一レ, ^上, ^下 for 返り点 and _カタカナ (e.g. _ズ, _テ, _ナリ) for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);
 
     const sysPrompt = `You are an expert paleographer and philologist of Classical Japanese and Kanbun texts.
 Extract the main text from the provided single PDF page in exact reading order (including vertical right-to-left columns when printed vertically).
