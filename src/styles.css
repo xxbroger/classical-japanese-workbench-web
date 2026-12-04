@@ -3508,17 +3508,20 @@ aside.ai-agent-rail.collapsed { display: none; }
   flex-direction: column;
   justify-content: flex-start;
   align-items: flex-start;
-  vertical-align: middle;
+  vertical-align: baseline;
+  text-indent: 0;
   font-size: 0.54em;
-  line-height: 1.08;
-  letter-spacing: 0;
-  margin: 0.14em 0;
-  padding: 0 0.04em;
+  line-height: 1.06;
+  letter-spacing: 0.02em;
+  gap: 0.08em;
+  margin: 0.12em 0;
+  padding: 0;
   color: inherit;
 }
 
 .warichu-col {
   display: block;
+  text-indent: 0;
   white-space: nowrap;
 }
 
@@ -3526,6 +3529,7 @@ aside.ai-agent-rail.collapsed { display: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-indent: 0;
   border: 1px solid currentColor;
   padding: 0.04em 0.06em;
   line-height: 1;
