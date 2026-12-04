@@ -109,7 +109,7 @@ function uint8ArrayToBase64(bytes) {
   return btoa(binary);
 }
 
-const EXPORT_FURIGANA_RE = /([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+)(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g;
+const EXPORT_FURIGANA_RE = /(?:[｜|]([^｜|（）()<>《》\r\n]+)|([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g;
 const EXPORT_KUNTEN_UNI_MAP = {
   "㆑": "レ", "㆒": "一", "㆓": "二", "㆔": "三", "㆕": "四",
   "㆖": "上", "㆗": "中", "㆘": "下", "㆙": "甲", "㆚": "乙",
@@ -117,7 +117,7 @@ const EXPORT_KUNTEN_UNI_MAP = {
 };
 const EXPORT_KUNTEN_MARKS_SRC = "(?:\\^(?:(?:[一二三四上中下甲乙丙丁天地人]レ?)|レ)|[\\u3190-\\u319f]+|_[ァ-ヶーぁ-ん]+)+";
 const EXPORT_JP_UNIT_RE = new RegExp(
-  `([\\u4e00-\\u9faf\\u3400-\\u4dbf々ヶ]+)(?:（([ぁ-んァ-ヶー・]+)）|\\(([ぁ-んァ-ヶー・]+)\\))(${EXPORT_KUNTEN_MARKS_SRC})?|(${EXPORT_KUNTEN_MARKS_SRC})`,
+  `(?:[｜|]([^｜|（）()<>《》\\r\\n]+)|([\\u4e00-\\u9faf\\u3400-\\u4dbf々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\\(([ぁ-んァ-ヶー・]+)\\))(${EXPORT_KUNTEN_MARKS_SRC})?|(${EXPORT_KUNTEN_MARKS_SRC})`,
   "g"
 );
 
@@ -151,7 +151,7 @@ function formatJapaneseRubyForMarkdown(raw) {
     return `\uE000WMD_${idx}\uE001`;
   });
   return withSlots
-    .replace(EXPORT_FURIGANA_RE, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`)
+    .replace(EXPORT_FURIGANA_RE, (_, markedBase, kanjiBase, r1, r2) => `<ruby>${markedBase || kanjiBase}<rt>${r1 || r2}</rt></ruby>`)
     .replace(/\^((?:[一二三四上中下甲乙丙丁天地人]レ?)|レ)/g, (_, k) => `<sub>${k}</sub>`)
     .replace(/([\u3190-\u319f]+)/g, (_, k) => `<sub>${normalizeExportKaeri(k)}</sub>`)
     .replace(/_([ァ-ヶーぁ-ん]+)/g, (_, o) => `<sup>${o}</sup>`)
@@ -239,11 +239,12 @@ function wJapaneseRunsPlain(text, opts) {
     if (m.index > lastIdx) {
       out += wTextRun(str.slice(lastIdx, m.index), opts);
     }
-    if (m[1]) {
-      out += wRubyRun(m[1], m[2] || m[3], opts);
-      if (m[4]) out += wKuntenRuns(m[4], opts);
-    } else if (m[5]) {
-      out += wKuntenRuns(m[5], opts);
+    const rubyBase = m[1] || m[2];
+    if (rubyBase) {
+      out += wRubyRun(rubyBase, m[3] || m[4], opts);
+      if (m[5]) out += wKuntenRuns(m[5], opts);
+    } else if (m[6]) {
+      out += wKuntenRuns(m[6], opts);
     }
     lastIdx = m.index + m[0].length;
   }
@@ -807,7 +808,13 @@ async function exportJsonBackup() {
 }
 
 function parseMarkdownRubyToParens(str) {
-  return String(str || "").replace(/<small>（([\s\S]*?)）<\/small>/gi, "(($1))").replace(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/gi, "$1（$2）");
+  return String(str || "")
+    .replace(/<small>（([\s\S]*?)）<\/small>/gi, "(($1))")
+    .replace(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/gi, (_, base, rt, offset, full) => {
+      const needMarker = (offset > 0 && /[\u4e00-\u9faf\u3400-\u4dbf々ヶ]/.test(full[offset - 1])) ||
+        /[^\u4e00-\u9faf\u3400-\u4dbf々ヶ]/.test(base);
+      return needMarker ? `｜${base}（${rt}）` : `${base}（${rt}）`;
+    });
 }
 
 function parsePlainMarkdownToDoc(mdStr, filename) {

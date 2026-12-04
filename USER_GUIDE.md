@@ -55,7 +55,7 @@ You don't need to memorize special codes—use the **toolbar buttons** right abo
 
 | Feature | Button | What to Type | How It Looks |
 | --- | --- | --- | --- |
-| **Furigana** | **`+振仮名`** | `漢字（ふりがな）` | Small ruby readings above/beside the kanji. Regular parentheses that aren't kana readings (like `（延暦六年）`) stay normal parentheses. |
+| **Furigana** | **`+振仮名`** | `漢字（ふりがな）` or `二百三十六｜歳（さい）` | Small ruby readings above/beside the kanji. Place `｜` (or `\|`) right before the ruby base when furigana belongs only to part of a consecutive kanji run—highlighting those characters and clicking **`+振仮名`** inserts `｜` automatically. Regular parentheses that aren't kana readings (like `（延暦六年）`) stay normal parentheses. |
 | **Inline Split Note (`割注`)** | **`+割注`** | `((［考］恐有\|脱字))` or `((考恐有脱字))` | Traditional double-column inline note. Use `\|` to choose the exact column split, or leave it out to split automatically. Putting `［考］` or `[考]` draws a neat square box around the character. |
 | **Alternative Readings (`訓読`)** | **`+訓読`** | `[[訓1\|訓2]]` | Clickable reading chip—click it in the reading view to switch between readings. |
 | **Textual Variants (`校異`)** | **`+校異`** | `{{本文\|校異注}}` | Underlined text—click it to pop up the variant note. |

@@ -622,7 +622,7 @@ function buildWorkbenchSystemPrompt() {
   2. \`kakikudashiText\` (**書き下し**, optional): Rendered vertically when \`hasKakikudashi\` is true. Can be edited per-sentence or per-paragraph.
   3. \`englishText\` (**English Translation**): Scholarly English prose aligned to sentences/paragraphs.
 - **Inline Philological Markup Syntax** (supported in \`primaryText\` and \`kakikudashiText\`):
-  - **Furigana / Ruby**: \`漢字（ふりがな）\` or \`漢字(ふりがな)\` immediately after the kanji compound (e.g., \`日本（にほん）霊異記（りょういき）\`).
+  - **Furigana / Ruby**: \`漢字（ふりがな）\` or \`漢字(ふりがな)\` immediately after the kanji compound (e.g., \`日本（にほん）霊異記（りょういき）\`). When furigana applies only to part of a consecutive kanji run (or to a mixed kanji+kana span), place \`｜\` right before the ruby base (e.g., \`二百三十六｜歳（さい）\`, \`比丘｜斎食（さいじき）\`).
   - **Kanbun 返り点 (Kaeriten)**: Place \`^レ\`, \`^一\`, \`^二\`, \`^三\`, \`^四\`, \`^上\`, \`^中\`, \`^下\`, \`^甲\`, \`^乙\`, \`^丙\`, \`^丁\`, \`^天\`, \`^地\`, \`^人\`, or compound marks like \`^一レ\`, \`^上レ\` (or Unicode Kanbun marks \`㆑\`–\`㆟\`) immediately after the kanji (rendered at its bottom-left).
   - **Kanbun 送り仮名 (Okurigana)**: Place \`_カタカナ\` (or \`_ひらがな\`), e.g. \`_ズ\`, \`_テ\`, \`_ナリ\`, \`_ク\`, immediately after the kanji (rendered at its bottom-right). Kaeriten and okurigana can combine in either order on the same kanji, e.g., \`不_ズ^レ知_ラ\` or \`不^レ_ズ知_ラ\`.
   - **Kun-reading alternatives**: \`[[reading1|reading2]]\` (e.g., \`[[イニシヘ|ムカシ]]\`).
@@ -1773,8 +1773,8 @@ window.runPdfAiExtraction = async function(resumeFromPage) {
     const textFieldDesc = destLayer === "english"
       ? "Clean extracted English translation text for this paragraph."
       : (destLayer === "kakikudashi"
-        ? `Clean 書き下し文 extracted from the PDF, ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."}`
-        : `Clean 原文 ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."} If the Kanbun PDF prints 返り点 (レ・一・二・上・下・一レ etc.) or 送り仮名 (small katakana at bottom-right), preserve them inline right after each kanji using ^レ, ^一, ^二, ^一レ, ^上, ^下 for 返り点 and _カタカナ (e.g. _ズ, _テ, _ナリ) for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);
+        ? `Clean 書き下し文 extracted from the PDF, ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）; when furigana applies only to trailing kanji in a consecutive kanji run, insert ｜ before the ruby base (e.g., 二百三十六｜歳（さい）)." : " Omit furigana unless essential."}`
+        : `Clean 原文 ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）; when furigana applies only to trailing kanji in a consecutive kanji run, insert ｜ before the ruby base (e.g., 二百三十六｜歳（さい）)." : " Omit furigana unless essential."} If the Kanbun PDF prints 返り点 (レ・一・二・上・下・一レ etc.) or 送り仮名 (small katakana at bottom-right), preserve them inline right after each kanji using ^レ, ^一, ^二, ^一レ, ^上, ^下 for 返り点 and _カタカナ (e.g. _ズ, _テ, _ナリ) for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);
 
     const sysPrompt = `You are an expert paleographer and philologist of Classical Japanese and Kanbun texts.
 Extract the main text from the provided single PDF page in exact reading order (including vertical right-to-left columns when printed vertically).
@@ -2026,8 +2026,8 @@ window.runRawModalPdfExtraction = async function(targetLayer, resumeFromPage) {
     const textFieldDesc = layer === "english"
       ? "Clean extracted English translation text for this paragraph."
       : (layer === "kakikudashi"
-        ? `Clean 書き下し文 extracted from the PDF, ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."}`
-        : `Clean 原文 ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）." : " Omit furigana unless essential."} If the Kanbun PDF prints 返り点 (レ・一・二・上・下・一レ etc.) or 送り仮名 (small katakana at bottom-right), preserve them inline right after each kanji using ^レ, ^一, ^二, ^一レ, ^上, ^下 for 返り点 and _カタカナ (e.g. _ズ, _テ, _ナリ) for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);
+        ? `Clean 書き下し文 extracted from the PDF, ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）; when furigana applies only to trailing kanji in a consecutive kanji run, insert ｜ before the ruby base (e.g., 二百三十六｜歳（さい）)." : " Omit furigana unless essential."}`
+        : `Clean 原文 ending sentences with 。${keepFurigana ? " Preserve printed furigana as 漢字（ふりがな）; when furigana applies only to trailing kanji in a consecutive kanji run, insert ｜ before the ruby base (e.g., 二百三十六｜歳（さい）)." : " Omit furigana unless essential."} If the Kanbun PDF prints 返り点 (レ・一・二・上・下・一レ etc.) or 送り仮名 (small katakana at bottom-right), preserve them inline right after each kanji using ^レ, ^一, ^二, ^一レ, ^上, ^下 for 返り点 and _カタカナ (e.g. _ズ, _テ, _ナリ) for 送り仮名 (e.g., 不_ズ^レ知_ラ). If the source prints inline double-column split notes (割注 / 割り注), transcribe them inline at their exact position using ((right-column|left-column)) and preserve boxed sigla such as ［考］, ［校］, or ［注］ inside the note (e.g., ((［考］恐有|脱字))).`);
 
     const sysPrompt = `You are an expert paleographer and philologist of Classical Japanese and Kanbun texts.
 Extract the main text from the provided single PDF page in exact reading order (including vertical right-to-left columns when printed vertically).

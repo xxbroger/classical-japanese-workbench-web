@@ -350,6 +350,148 @@ function commitPrimarySliceReplacement(para, idx, replacementText, fullReRender,
     taEl.dataset.origEnd = String(charStart + replacementText.length);
   }"""
         out = out.replace(old_commit_fn, new_commit_fn, 1)
+    # Support explicit ｜ / | ruby base-start marker + smart +振仮名 insertion
+    if "function formatSmartRubyInsertion(" not in out:
+        out = out.replace(
+            r'''function parseFurigana(str) {
+  return str.replace(/([一-龯㐀-䶿々ヶ]+)(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`);
+}''',
+            r'''function parseFurigana(str) {
+  return str.replace(/(?:[｜|]([^｜|（）()<>《》
+]+)|([一-龯㐀-䶿々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g, (_, markedBase, kanjiBase, r1, r2) => `<ruby>${markedBase || kanjiBase}<rt>${r1 || r2}</rt></ruby>`);
+}''',
+            1,
+        )
+        out = out.replace(
+            r'''function stripParen(str) {
+  return stripKuntenMarks(String(str || "").replace(/\(\([\s\S]*?\)\)|（（[\s\S]*?））/g, "").replace(/（[^）]+）|\([^)]+\)/g, ""));
+}''',
+            r'''function stripParen(str) {
+  return stripKuntenMarks(
+    String(str || "")
+      .replace(/\(\([\s\S]*?\)\)|（（[\s\S]*?））/g, "")
+      .replace(/[｜|](?=[^｜|（）()<>《》
+]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\)))/g, "")
+      .replace(/（[^）]+）|\([^)]+\)/g, "")
+  );
+}''',
+            1,
+        )
+        out = out.replace(
+            r'''function normalizeForSearch(str) {
+  return foldKanjiForSearch(
+    stripKuntenMarks(String(str || ""))
+      .replace(/[（(][^）)]*[）)]/g, "")''',
+            r'''function normalizeForSearch(str) {
+  return foldKanjiForSearch(
+    stripKuntenMarks(String(str || ""))
+      .replace(/[｜|](?=[^｜|（）()<>《》
+]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\)))/g, "")
+      .replace(/[（(][^）)]*[）)]/g, "")''',
+            1,
+        )
+        out = out.replace(
+            r'''function wrapKakikudashiMarkup(taId, previewId, paraId, idx, kind) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const rawSel = ta.value.substring(s, e);
+  let rep = rawSel;
+  let caretPos = null;
+  if (kind === "ruby") {
+    rep = `${rawSel}（）`;
+    caretPos = s + rawSel.length + 1;
+  } else {''',
+            r'''function formatSmartRubyInsertion(fullVal, selStart, rawSel) {
+  const needMarker = Boolean(
+    rawSel &&
+    !/^[｜|]/.test(rawSel) &&
+    ((selStart > 0 && /[一-龯㐀-䶿々ヶ]/.test(fullVal[selStart - 1])) ||
+      /[^一-龯㐀-䶿々ヶ]/.test(rawSel))
+  );
+  if (needMarker) {
+    return { rep: `｜${rawSel}（）`, caretOffset: rawSel.length + 2 };
+  }
+  return { rep: `${rawSel}（）`, caretOffset: rawSel.length + 1 };
+}
+
+function wrapKakikudashiMarkup(taId, previewId, paraId, idx, kind) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const rawSel = ta.value.substring(s, e);
+  let rep = rawSel;
+  let caretPos = null;
+  if (kind === "ruby") {
+    const r = formatSmartRubyInsertion(ta.value, s, rawSel);
+    rep = r.rep;
+    caretPos = s + r.caretOffset;
+  } else {''',
+            1,
+        )
+        out = out.replace(
+            r'''function wrapPrimaryMarkup(taId, paraId, idx, kind) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const rawSel = ta.value.substring(s, e);
+  let rep = rawSel;
+  let caretPos = null;
+  if (kind === "ruby") {
+    rep = `${rawSel}（）`;
+    caretPos = s + rawSel.length + 1;
+  } else {''',
+            r'''function wrapPrimaryMarkup(taId, paraId, idx, kind) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  const rawSel = ta.value.substring(s, e);
+  let rep = rawSel;
+  let caretPos = null;
+  if (kind === "ruby") {
+    const r = formatSmartRubyInsertion(ta.value, s, rawSel);
+    rep = r.rep;
+    caretPos = s + r.caretOffset;
+  } else {''',
+            1,
+        )
+        out = out.replace(
+            r'''    while (i < slice.length) {
+      const ch = slice[i];
+      if (ch === "（" || ch === "(") {''',
+            r'''    while (i < slice.length) {
+      const ch = slice[i];
+      if ((ch === "｜" || ch === "|") && /^[^｜|（）()<>《》
+]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\))/.test(slice.slice(i + 1))) {
+        i++; continue;
+      }
+      if (ch === "（" || ch === "(") {''',
+            1,
+        )
+        out = out.replace(
+            r'''          for (let j = i + 2; j < bar; j++) {
+            if (slice[j] === "（") { const cl = slice.indexOf("）", j + 1); if (cl > j && cl < bar) { j = cl; continue; } }
+            chars.push(slice[j]); rawPos.push(baseOffset + j);
+          }''',
+            r'''          for (let j = i + 2; j < bar; j++) {
+            if ((slice[j] === "｜" || slice[j] === "|") && /^[^｜|（）()<>《》
+]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\))/.test(slice.slice(j + 1, bar))) { continue; }
+            if (slice[j] === "（") { const cl = slice.indexOf("）", j + 1); if (cl > j && cl < bar) { j = cl; continue; } }
+            chars.push(slice[j]); rawPos.push(baseOffset + j);
+          }''',
+            1,
+        )
+        out = out.replace(
+            r'''    const rStart = rawPos[found];
+    let rEnd = rawPos[found + target.length - 1] + 1;''',
+            r'''    let rStart = rawPos[found];
+    if (rStart > 0 && (fullRaw[rStart - 1] === "｜" || fullRaw[rStart - 1] === "|") && /^[^｜|（）()<>《》
+]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\))/.test(fullRaw.slice(rStart))) {
+      rStart -= 1;
+    }
+    let rEnd = rawPos[found + target.length - 1] + 1;''',
+            1,
+        )
     return out
 
 
@@ -1002,6 +1144,61 @@ function promptFullBackupImportMode({ currentCount, incomingCount, newCount, ove
     if "promptFullBackupImportMode" not in out:
         out = out.replace(old_full_backup_branch, new_full_backup_branch, 1)
         out = out + helper_modal_fn
+    # Support explicit ｜ / | ruby base-start marker in Word (.docx) and Markdown export/import
+    if "markedBase" not in out:
+        out = out.replace(
+            r'''const EXPORT_FURIGANA_RE = /([一-龯㐀-䶿々ヶ]+)(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g;''',
+            r'''const EXPORT_FURIGANA_RE = /(?:[｜|]([^｜|（）()<>《》
+]+)|([一-龯㐀-䶿々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g;''',
+            1,
+        )
+        out = out.replace(
+            r'''const EXPORT_JP_UNIT_RE = new RegExp(
+  `([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+)(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))(${EXPORT_KUNTEN_MARKS_SRC})?|(${EXPORT_KUNTEN_MARKS_SRC})`,
+  "g"
+);''',
+            r'''const EXPORT_JP_UNIT_RE = new RegExp(
+  `(?:[｜|]([^｜|（）()<>《》\r\n]+)|([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))(${EXPORT_KUNTEN_MARKS_SRC})?|(${EXPORT_KUNTEN_MARKS_SRC})`,
+  "g"
+);''',
+            1,
+        )
+        out = out.replace(
+            r'''    .replace(EXPORT_FURIGANA_RE, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`)''',
+            r'''    .replace(EXPORT_FURIGANA_RE, (_, markedBase, kanjiBase, r1, r2) => `<ruby>${markedBase || kanjiBase}<rt>${r1 || r2}</rt></ruby>`)''',
+            1,
+        )
+        out = out.replace(
+            r'''    if (m[1]) {
+      out += wRubyRun(m[1], m[2] || m[3], opts);
+      if (m[4]) out += wKuntenRuns(m[4], opts);
+    } else if (m[5]) {
+      out += wKuntenRuns(m[5], opts);
+    }''',
+            r'''    const rubyBase = m[1] || m[2];
+    if (rubyBase) {
+      out += wRubyRun(rubyBase, m[3] || m[4], opts);
+      if (m[5]) out += wKuntenRuns(m[5], opts);
+    } else if (m[6]) {
+      out += wKuntenRuns(m[6], opts);
+    }''',
+            1,
+        )
+        out = out.replace(
+            r'''function parseMarkdownRubyToParens(str) {
+  return String(str || "").replace(/<small>（([\s\S]*?)）<\/small>/gi, "(($1))").replace(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/gi, "$1（$2）");
+}''',
+            r'''function parseMarkdownRubyToParens(str) {
+  return String(str || "")
+    .replace(/<small>（([\s\S]*?)）<\/small>/gi, "(($1))")
+    .replace(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/gi, (_, base, rt, offset, full) => {
+      const needMarker = (offset > 0 && /[一-龯㐀-䶿々ヶ]/.test(full[offset - 1])) ||
+        /[^一-龯㐀-䶿々ヶ]/.test(base);
+      return needMarker ? `｜${base}（${rt}）` : `${base}（${rt}）`;
+    });
+}''',
+            1,
+        )
     return out
 
 
@@ -1057,6 +1254,16 @@ async function dictAddFilesAction() {
         '      ? `<div class="dict-empty-state"><div class="dict-empty-mark">辞</div><div class="dict-empty-title">No offline dictionaries loaded yet</div><div class="dict-empty-text">Link a folder of local <code>.mdx</code> / <code>.mdd</code> dictionaries or select individual files to search offline (strictly read-only).</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;"><button type="button" class="btn active" onclick="dictAddFolderAction()">+ Add Dictionary Folder…</button><button type="button" class="btn" onclick="dictAddFilesAction()">+ Add .mdx / .mdd Files…</button></div></div>`\n'
         '      : `<div class="dict-status-msg">Enter a word above to search across ${enabledCount} enabled offline MDict dictionaries, or click <strong>Manage</strong> to choose folders and reorder priority.</div>`;',
     )
+    if "[｜|](?=[^｜|（）()<>《》" not in out:
+        out = out.replace(
+            r'''    .replace(/\{\{([^|}]+)(?:\|[^}]*)?\}\}/g, "$1")
+    .replace(/[（(][ぁ-んァ-ヶー・]+[）)]/g, "")''',
+            r'''    .replace(/\{\{([^|}]+)(?:\|[^}]*)?\}\}/g, "$1")
+    .replace(/[｜|](?=[^｜|（）()<>《》
+]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\)))/g, "")
+    .replace(/[（(][ぁ-んァ-ヶー・]+[）)]/g, "")''',
+            1,
+        )
     return out
 
 
@@ -1258,6 +1465,16 @@ async function clearAiProviderKeyFromSettings(providerId) {""",
         out = out.replace(
             "- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page.",
             "- Extract every headnote (頭注), footnote (脚注), endnote (補注), or textual/lexical commentary note printed on this page (keep inline double-column split notes / 割注 inside primaryText using ((right|left)) rather than moving them to notes).",
+        )
+    if "二百三十六｜歳（さい）" not in out:
+        out = out.replace(
+            r'''  - **Furigana / Ruby**: \`漢字（ふりがな）\` or \`漢字(ふりがな)\` immediately after the kanji compound (e.g., \`日本（にほん）霊異記（りょういき）\`).''',
+            r'''  - **Furigana / Ruby**: \`漢字（ふりがな）\` or \`漢字(ふりがな)\` immediately after the kanji compound (e.g., \`日本（にほん）霊異記（りょういき）\`). When furigana applies only to part of a consecutive kanji run (or to a mixed kanji+kana span), place \`｜\` right before the ruby base (e.g., \`二百三十六｜歳（さい）\`, \`比丘｜斎食（さいじき）\`).''',
+            1,
+        )
+        out = out.replace(
+            "Preserve printed furigana as 漢字（ふりがな）.",
+            "Preserve printed furigana as 漢字（ふりがな）; when furigana applies only to trailing kanji in a consecutive kanji run, insert ｜ before the ruby base (e.g., 二百三十六｜歳（さい）).",
         )
     return out
 

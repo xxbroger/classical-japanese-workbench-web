@@ -673,7 +673,7 @@ function stripKuntenMarks(str) {
 }
 
 function parseFurigana(str) {
-  return str.replace(/([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+)(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g, (_, base, r1, r2) => `<ruby>${base}<rt>${r1 || r2}</rt></ruby>`);
+  return str.replace(/(?:[｜|]([^｜|（）()<>《》\r\n]+)|([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g, (_, markedBase, kanjiBase, r1, r2) => `<ruby>${markedBase || kanjiBase}<rt>${r1 || r2}</rt></ruby>`);
 }
 
 function parseKunten(html) {
@@ -695,7 +695,12 @@ function parseKunten(html) {
 }
 
 function stripParen(str) {
-  return stripKuntenMarks(String(str || "").replace(/\(\([\s\S]*?\)\)|（（[\s\S]*?））/g, "").replace(/（[^）]+）|\([^)]+\)/g, ""));
+  return stripKuntenMarks(
+    String(str || "")
+      .replace(/\(\([\s\S]*?\)\)|（（[\s\S]*?））/g, "")
+      .replace(/[｜|](?=[^｜|（）()<>《》\r\n]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\)))/g, "")
+      .replace(/（[^）]+）|\([^)]+\)/g, "")
+  );
 }
 
 function escapeHtml(str) {
@@ -1985,6 +1990,7 @@ function foldKanjiForSearch(str) {
 function normalizeForSearch(str) {
   return foldKanjiForSearch(
     stripKuntenMarks(String(str || ""))
+      .replace(/[｜|](?=[^｜|（）()<>《》\r\n]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\)))/g, "")
       .replace(/[（(][^）)]*[）)]/g, "")
       .replace(/《[^》]*》/g, "")
       .replace(/［[^］]*］/g, "")
@@ -2985,6 +2991,19 @@ function toggleFullEnParaEditor() {
   renderCompanionWindow();
 }
 
+function formatSmartRubyInsertion(fullVal, selStart, rawSel) {
+  const needMarker = Boolean(
+    rawSel &&
+    !/^[｜|]/.test(rawSel) &&
+    ((selStart > 0 && /[\u4e00-\u9faf\u3400-\u4dbf々ヶ]/.test(fullVal[selStart - 1])) ||
+      /[^\u4e00-\u9faf\u3400-\u4dbf々ヶ]/.test(rawSel))
+  );
+  if (needMarker) {
+    return { rep: `｜${rawSel}（）`, caretOffset: rawSel.length + 2 };
+  }
+  return { rep: `${rawSel}（）`, caretOffset: rawSel.length + 1 };
+}
+
 function wrapKakikudashiMarkup(taId, previewId, paraId, idx, kind) {
   const ta = document.getElementById(taId);
   if (!ta) return;
@@ -2993,8 +3012,9 @@ function wrapKakikudashiMarkup(taId, previewId, paraId, idx, kind) {
   let rep = rawSel;
   let caretPos = null;
   if (kind === "ruby") {
-    rep = `${rawSel}（）`;
-    caretPos = s + rawSel.length + 1;
+    const r = formatSmartRubyInsertion(ta.value, s, rawSel);
+    rep = r.rep;
+    caretPos = s + r.caretOffset;
   } else {
     const sel = rawSel || "字";
     if (kind === "kun") rep = `[[${sel}|別訓]]`;
@@ -3015,8 +3035,9 @@ function wrapPrimaryMarkup(taId, paraId, idx, kind) {
   let rep = rawSel;
   let caretPos = null;
   if (kind === "ruby") {
-    rep = `${rawSel}（）`;
-    caretPos = s + rawSel.length + 1;
+    const r = formatSmartRubyInsertion(ta.value, s, rawSel);
+    rep = r.rep;
+    caretPos = s + r.caretOffset;
   } else {
     const sel = rawSel || "字";
     if (kind === "kun") rep = `[[${sel}|別訓]]`;
@@ -4110,6 +4131,9 @@ function findRawSpanForSurface(fullRaw, surface, hintStart, hintEnd, isEnglish) 
     let i = 0;
     while (i < slice.length) {
       const ch = slice[i];
+      if ((ch === "｜" || ch === "|") && /^[^｜|（）()<>《》\r\n]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\))/.test(slice.slice(i + 1))) {
+        i++; continue;
+      }
       if (ch === "（" || ch === "(") {
         const close = slice.indexOf(ch === "（" ? "）" : ")", i + 1);
         if (close > i) { i = close + 1; continue; }
@@ -4128,6 +4152,7 @@ function findRawSpanForSurface(fullRaw, surface, hintStart, hintEnd, isEnglish) 
         const endB = slice.indexOf("}}", i + 2);
         if (bar > i && endB > bar) {
           for (let j = i + 2; j < bar; j++) {
+            if ((slice[j] === "｜" || slice[j] === "|") && /^[^｜|（）()<>《》\r\n]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\))/.test(slice.slice(j + 1, bar))) { continue; }
             if (slice[j] === "（") { const cl = slice.indexOf("）", j + 1); if (cl > j && cl < bar) { j = cl; continue; } }
             chars.push(slice[j]); rawPos.push(baseOffset + j);
           }
@@ -4152,7 +4177,10 @@ function findRawSpanForSurface(fullRaw, surface, hintStart, hintEnd, isEnglish) 
     const surfStr = chars.join("");
     const found = surfStr.indexOf(target);
     if (found < 0) return null;
-    const rStart = rawPos[found];
+    let rStart = rawPos[found];
+    if (rStart > 0 && (fullRaw[rStart - 1] === "｜" || fullRaw[rStart - 1] === "|") && /^[^｜|（）()<>《》\r\n]+(?:（[ぁ-んァ-ヶー・]+）|\([ぁ-んァ-ヶー・]+\))/.test(fullRaw.slice(rStart))) {
+      rStart -= 1;
+    }
     let rEnd = rawPos[found + target.length - 1] + 1;
     let ext = true;
     while (ext && rEnd < fullRaw.length) {
