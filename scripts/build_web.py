@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -17,6 +18,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT_DIR / "src"
 DIST_DIR = ROOT_DIR / "dist"
 OUTPUT_HTML = DIST_DIR / "Classical-Japanese-Workbench.html"
+SHARE_OUTPUT_HTML = DIST_DIR / "Classical-Japanese-Workbench-Share.html"
+SHARE_SAMPLE_JSON = SRC_DIR / "share-sample.json"
 
 FAVICON_TAG = (
     '<link rel="icon" href="data:image/svg+xml,'
@@ -1370,7 +1373,21 @@ def sanitize_inline_js(js_source: str, filename: str) -> str:
     return safe
 
 
-def build_single_file_html() -> Path:
+def override_seed_corpus_with_single_sample(seed_js: str, sample_json_path: Path) -> str:
+    payload = json.loads(sample_json_path.read_text(encoding="utf-8"))
+    doc = payload.get("doc") if isinstance(payload, dict) and isinstance(payload.get("doc"), dict) else payload
+    if not isinstance(doc, dict):
+        raise RuntimeError(f"Invalid share sample JSON in {sample_json_path}")
+    marker = "function buildInitialCorpus() {"
+    idx = seed_js.find(marker)
+    if idx < 0:
+        raise RuntimeError("Could not locate buildInitialCorpus() in src/seed-corpus.js")
+    doc_literal = json.dumps([doc], ensure_ascii=False)
+    prefix = seed_js[:idx]
+    return prefix + f"function buildInitialCorpus() {{\n  return {doc_literal};\n}}\n"
+
+
+def build_single_file_html(output_path: Path = OUTPUT_HTML, share_sample_path: Path | None = None) -> Path:
     required_files = [
         "index.html",
         "styles.css",
@@ -1413,14 +1430,16 @@ def build_single_file_html() -> Path:
         if tag not in html:
             raise RuntimeError(f"Expected `{tag}` in src/index.html")
         raw_js = (SRC_DIR / js_name).read_text(encoding="utf-8")
+        if js_name == "seed-corpus.js" and share_sample_path is not None:
+            raw_js = override_seed_corpus_with_single_sample(raw_js, share_sample_path)
         safe_js = sanitize_inline_js(raw_js, js_name)
         html = html.replace(tag, f"<script>\n{safe_js}\n</script>", 1)
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)
-    OUTPUT_HTML.write_text(html, encoding="utf-8")
-    size_kb = OUTPUT_HTML.stat().st_size / 1024.0
-    print(f"  [build] Wrote {OUTPUT_HTML.relative_to(ROOT_DIR)} ({size_kb:,.1f} KB)")
-    return OUTPUT_HTML
+    output_path.write_text(html, encoding="utf-8")
+    size_kb = output_path.stat().st_size / 1024.0
+    print(f"  [build] Wrote {output_path.relative_to(ROOT_DIR)} ({size_kb:,.1f} KB)")
+    return output_path
 
 
 def main() -> int:
@@ -1438,7 +1457,9 @@ def main() -> int:
         sync_from_mac(args.sync_from_mac)
 
     print("Bundling single-file cross-platform HTML application...")
-    build_single_file_html()
+    build_single_file_html(OUTPUT_HTML)
+    if SHARE_SAMPLE_JSON.is_file():
+        build_single_file_html(SHARE_OUTPUT_HTML, share_sample_path=SHARE_SAMPLE_JSON)
     return 0
 
 
