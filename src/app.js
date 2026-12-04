@@ -375,7 +375,7 @@ function saveState() {
   saveStateTimer = setTimeout(() => {
     saveStateTimer = null;
     persistStateNow();
-  }, 120);
+  }, (state && Array.isArray(state.corpus) && state.corpus.length > 80) ? 450 : 120);
 }
 
 function flushLocalStateSaveNow() {

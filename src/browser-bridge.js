@@ -85,7 +85,10 @@
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => reject(tx.error);
       });
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   async function kvDelete(key) {
@@ -1303,6 +1306,9 @@
 
     switch (action) {
       case "loadBootData": {
+        if (navigator.storage && typeof navigator.storage.persist === "function") {
+          navigator.storage.persist().catch(() => {});
+        }
         const linkedText = await initLinkedWorkspaceFile();
         let stateJson = linkedText || (await kvGet("stateJson")) || safeLocalStorageGet(LS_STATE_KEY) || null;
         let prefsJson = (await kvGet("prefsJson")) || safeLocalStorageGet(LS_PREFS_KEY) || null;
@@ -1320,9 +1326,14 @@
         const json = String(body.json || "");
         if (!json) throw new Error("Missing state JSON");
         lastSavedAtMs = Date.now();
-        await kvSet("stateJson", json);
+        const idbSaved = await kvSet("stateJson", json);
         await kvSet("lastSavedAt", lastSavedAtMs);
-        safeLocalStorageSet(LS_STATE_KEY, json);
+        // Avoid localStorage 5 MB quota & main-thread sync stalls on large corpora once IndexedDB succeeds
+        if (!idbSaved || json.length <= 1000000) {
+          safeLocalStorageSet(LS_STATE_KEY, json);
+        } else {
+          try { localStorage.removeItem(LS_STATE_KEY); } catch (_) {}
+        }
         scheduleLinkedFileWrite(json);
         return { ok: true };
       }
@@ -1676,6 +1687,13 @@
           e.preventDefault();
           if (typeof window.toggleEnglishProductPane === "function") window.toggleEnglishProductPane();
         }
+      }
+    });
+
+    // Reliably flush pending debounced state writes into IndexedDB when tab hides
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden" && typeof window.flushLocalStateSaveNow === "function") {
+        window.flushLocalStateSaveNow();
       }
     });
 

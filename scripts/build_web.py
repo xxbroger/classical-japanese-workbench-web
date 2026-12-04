@@ -64,6 +64,12 @@ def transform_app_js(raw: str) -> str:
         out,
     )
     out = out.replace(">Show in Finder<", ">Manage Storage…<")
+    # Adaptive save debounce so typing stays 60fps even with hundreds of imported texts
+    out = out.replace(
+        "}, 120);",
+        "}, (state && Array.isArray(state.corpus) && state.corpus.length > 80) ? 450 : 120);",
+        1,
+    )
     return out
 
 
