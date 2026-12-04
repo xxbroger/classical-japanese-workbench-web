@@ -70,6 +70,122 @@ def transform_app_js(raw: str) -> str:
         "}, (state && Array.isArray(state.corpus) && state.corpus.length > 80) ? 450 : 120);",
         1,
     )
+    # Add "Import .md File…" button directly inside the "+ Text" (New Text) modal
+    if "importMarkdownFromNewDocModal" not in out:
+        old_footer = """    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn" onclick="closeNewDocModal()">Cancel</button>
+      <button class="btn active" onclick="createNewDocFromModal()">Create Text</button>
+    </div>"""
+        new_footer = """    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn" onclick="importMarkdownFromNewDocModal()" title="Create a new text directly from a Markdown (.md) file">Import .md File…</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="closeNewDocModal()">Cancel</button>
+        <button class="btn active" onclick="createNewDocFromModal()">Create Text</button>
+      </div>
+    </div>"""
+        out = out.replace(old_footer, new_footer, 1)
+
+        old_close = """function closeNewDocModal() {
+  document.getElementById("newDocModal").classList.remove("open");
+}"""
+        new_close = """function closeNewDocModal() {
+  document.getElementById("newDocModal").classList.remove("open");
+}
+
+async function importMarkdownFromNewDocModal() {
+  const folderEl = document.getElementById("nd_folder");
+  const chosenFolder = folderEl ? normalizeFolderPath(folderEl.value || "") : "";
+  closeNewDocModal();
+  if (typeof triggerImportMarkdown === "function") {
+    await triggerImportMarkdown(chosenFolder);
+  }
+}"""
+        out = out.replace(old_close, new_close, 1)
+    return out
+
+
+def transform_export_js(raw: str) -> str:
+    out = raw
+    if "targetFolder" not in out:
+        out = out.replace(
+            "window.applyImportedMarkdownString = function(mdStr, filename) {",
+            "window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {",
+            1,
+        )
+        out = out.replace(
+            """  const normalized = normalizeDocSchema(importedDoc);
+  if (!normalized.id) {""",
+            """  const normalized = normalizeDocSchema(importedDoc);
+  const cleanTargetFolder = typeof targetFolder === "string" && typeof normalizeFolderPath === "function"
+    ? normalizeFolderPath(targetFolder)
+    : String(targetFolder || "").trim();
+  if (cleanTargetFolder && !normalized.folder) {
+    normalized.folder = cleanTargetFolder;
+  }
+  if (!normalized.id) {""",
+            1,
+        )
+        out = out.replace(
+            """async function triggerImportMarkdown() {
+  if (nativeBridge.isAvailable) {
+    try {
+      const res = await nativeBridge.importMarkdownFile();
+      if (res && res.loaded && typeof res.content === "string") {
+        window.applyImportedMarkdownString(res.content, res.filename || "");
+      }
+    } catch (err) {
+      alert("Could not open Markdown file: " + err.message);
+    }
+  } else {
+    const input = document.getElementById("mdImportFallbackInput");
+    if (input) input.click();
+  }
+}
+
+function handleFallbackMarkdownImport(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    window.applyImportedMarkdownString(String(reader.result || ""), file.name);
+    ev.target.value = "";
+  };
+  reader.readAsText(file);
+}""",
+            """let pendingMdImportFolder = "";
+
+async function triggerImportMarkdown(targetFolder) {
+  const folderHint = typeof targetFolder === "string" ? targetFolder : "";
+  if (nativeBridge.isAvailable) {
+    try {
+      const res = await nativeBridge.importMarkdownFile();
+      if (res && res.loaded && typeof res.content === "string") {
+        window.applyImportedMarkdownString(res.content, res.filename || "", folderHint);
+      }
+    } catch (err) {
+      alert("Could not open Markdown file: " + err.message);
+    }
+  } else {
+    pendingMdImportFolder = folderHint;
+    const input = document.getElementById("mdImportFallbackInput");
+    if (input) input.click();
+  }
+}
+
+function handleFallbackMarkdownImport(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const folderHint = pendingMdImportFolder;
+  pendingMdImportFolder = "";
+  const reader = new FileReader();
+  reader.onload = () => {
+    window.applyImportedMarkdownString(String(reader.result || ""), file.name, folderHint);
+    ev.target.value = "";
+  };
+  reader.readAsText(file);
+}""",
+            1,
+        )
     return out
 
 
@@ -170,7 +286,7 @@ def sync_from_mac(mac_webui_dir: Path) -> None:
     copy_transforms = {
         "styles.css": lambda s: s,
         "seed-corpus.js": lambda s: s,
-        "export.js": lambda s: s,
+        "export.js": transform_export_js,
         "dictionary.js": transform_dictionary_js,
         "ai-agent.js": transform_ai_agent_js,
         "app.js": transform_app_js,

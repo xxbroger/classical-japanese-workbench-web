@@ -5627,9 +5627,12 @@ function openNewDocModal(prefillFolder) {
       </div>
       <textarea id="nd_text" style="min-height:150px;" oninput="newDocDrafts[newDocActiveTab]=this.value" placeholder="Paste text here..."></textarea>
     </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;">
-      <button class="btn" onclick="closeNewDocModal()">Cancel</button>
-      <button class="btn active" onclick="createNewDocFromModal()">Create Text</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn" onclick="importMarkdownFromNewDocModal()" title="Create a new text directly from a Markdown (.md) file">Import .md File…</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="closeNewDocModal()">Cancel</button>
+        <button class="btn active" onclick="createNewDocFromModal()">Create Text</button>
+      </div>
     </div>
   `;
   renderNewDocTabs();
@@ -5672,6 +5675,15 @@ function renderNewDocTabs() {
 
 function closeNewDocModal() {
   document.getElementById("newDocModal").classList.remove("open");
+}
+
+async function importMarkdownFromNewDocModal() {
+  const folderEl = document.getElementById("nd_folder");
+  const chosenFolder = folderEl ? normalizeFolderPath(folderEl.value || "") : "";
+  closeNewDocModal();
+  if (typeof triggerImportMarkdown === "function") {
+    await triggerImportMarkdown(chosenFolder);
+  }
 }
 
 function createNewDocFromModal() {

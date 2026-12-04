@@ -821,7 +821,7 @@ function parsePlainMarkdownToDoc(mdStr, filename) {
   };
 }
 
-window.applyImportedMarkdownString = function(mdStr, filename) {
+window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {
   const text = String(mdStr || "");
   if (!text.trim()) return;
 
@@ -850,6 +850,12 @@ window.applyImportedMarkdownString = function(mdStr, filename) {
   }
 
   const normalized = normalizeDocSchema(importedDoc);
+  const cleanTargetFolder = typeof targetFolder === "string" && typeof normalizeFolderPath === "function"
+    ? normalizeFolderPath(targetFolder)
+    : String(targetFolder || "").trim();
+  if (cleanTargetFolder && !normalized.folder) {
+    normalized.folder = cleanTargetFolder;
+  }
   if (!normalized.id) {
     normalized.id = "doc_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
   }
@@ -895,17 +901,21 @@ window.applyImportedMarkdownString = function(mdStr, filename) {
   }
 };
 
-async function triggerImportMarkdown() {
+let pendingMdImportFolder = "";
+
+async function triggerImportMarkdown(targetFolder) {
+  const folderHint = typeof targetFolder === "string" ? targetFolder : "";
   if (nativeBridge.isAvailable) {
     try {
       const res = await nativeBridge.importMarkdownFile();
       if (res && res.loaded && typeof res.content === "string") {
-        window.applyImportedMarkdownString(res.content, res.filename || "");
+        window.applyImportedMarkdownString(res.content, res.filename || "", folderHint);
       }
     } catch (err) {
       alert("Could not open Markdown file: " + err.message);
     }
   } else {
+    pendingMdImportFolder = folderHint;
     const input = document.getElementById("mdImportFallbackInput");
     if (input) input.click();
   }
@@ -914,9 +924,11 @@ async function triggerImportMarkdown() {
 function handleFallbackMarkdownImport(ev) {
   const file = ev.target.files && ev.target.files[0];
   if (!file) return;
+  const folderHint = pendingMdImportFolder;
+  pendingMdImportFolder = "";
   const reader = new FileReader();
   reader.onload = () => {
-    window.applyImportedMarkdownString(String(reader.result || ""), file.name);
+    window.applyImportedMarkdownString(String(reader.result || ""), file.name, folderHint);
     ev.target.value = "";
   };
   reader.readAsText(file);
