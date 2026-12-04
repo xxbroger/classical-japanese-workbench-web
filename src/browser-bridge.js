@@ -1512,8 +1512,7 @@
       }
 
       case "updateWindowSubtitle": {
-        const sub = String(body.subtitle || "").trim();
-        document.title = sub ? `${sub} — Classical Japanese Workbench` : "Classical Japanese Workbench";
+        document.title = "Classical Japanese Workbench";
         return { ok: true };
       }
 
