@@ -173,6 +173,180 @@ function renderJapaneseRich(raw, regPrefix) {
   return html;""",
             1,
         )
+
+    # Fix sentence-editor slice overwrite bug + add +割注 button:
+    # Pin data-orig-start/data-orig-end on the companion textarea and block auto-commit when delimiters are unbalanced
+    if "hasUnbalancedInlineDelimiters" not in out:
+        out = out.replace(
+            """            <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'var')">+校異</button>""",
+            """            <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'var')">+校異</button>
+            <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'warichu')">+割注</button>""",
+            1,
+        )
+        out = out.replace(
+            """            <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'var')">+校異</button>""",
+            """            <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'var')">+校異</button>
+            <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'warichu')">+割注</button>""",
+            1,
+        )
+        out = out.replace(
+            """    if (kind === "var") rep = `{{${sel}|校異注}}`;""",
+            """    if (kind === "var") rep = `{{${sel}|校異注}}`;
+    if (kind === "warichu") rep = rawSel ? `((${rawSel}))` : `((［考］右行|左行))`;""",
+        )
+        out = out.replace(
+            """          data-para-id="${para.id}"
+          data-start-idx="${idx}"
+          data-dirty-danku="0" """,
+            """          data-para-id="${para.id}"
+          data-start-idx="${idx}"
+          data-orig-start="${units[idx] ? units[idx].start : 0}"
+          data-orig-end="${units[idx] ? units[idx].end : 0}"
+          data-dirty-danku="0" """,
+        )
+        out = out.replace(
+            """          data-para-id="${para.id}"
+          data-start-idx="${idx}"
+          data-dirty-danku="0\"""",
+            """          data-para-id="${para.id}"
+          data-start-idx="${idx}"
+          data-orig-start="${units[idx] ? units[idx].start : 0}"
+          data-orig-end="${units[idx] ? units[idx].end : 0}"
+          data-dirty-danku="0\"""",
+            1,
+        )
+        old_input_fn = """function onPrimarySentenceInput(taId, previewId, applyBtnId, paraId, idx) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  const val = ta.value;
+  const prev = document.getElementById(previewId);
+  if (prev) prev.innerHTML = renderJapaneseRich(val, `cw_prim_${paraId}_${idx}`);
+
+  const newUnits = splitByMaru(val);
+  const doc = getActiveDoc();
+  const para = doc.paragraphs.find(p => p.id === paraId);
+  const { units: currentAllUnits } = getParaUnitsAndMeta(para);
+  const hasFollowing = idx < currentAllUnits.length - 1;
+  const endsWithMaru = /。[」』]*\\s*$/.test(val);
+  const willChangeSegmentation = (newUnits.length !== 1) || (hasFollowing && !endsWithMaru);"""
+
+        new_input_fn = """function hasUnbalancedInlineDelimiters(str) {
+  const s = String(str || "");
+  let paren = 0, brace = 0, bracket = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i], next = s[i + 1] || "";
+    if (ch === "{" && next === "{") { brace++; i++; continue; }
+    if (ch === "}" && next === "}") { if (brace === 0) return true; brace--; i++; continue; }
+    if (ch === "[" && next === "[") { bracket++; i++; continue; }
+    if (ch === "]" && next === "]") { if (bracket === 0) return true; bracket--; i++; continue; }
+    if (ch === "(" || ch === "（") { paren++; continue; }
+    if (ch === ")" || ch === "）") { if (paren === 0) return true; paren--; continue; }
+  }
+  return paren !== 0 || brace !== 0 || bracket !== 0;
+}
+
+function onPrimarySentenceInput(taId, previewId, applyBtnId, paraId, idx) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  const val = ta.value;
+  const prev = document.getElementById(previewId);
+  if (prev) prev.innerHTML = renderJapaneseRich(val, `cw_prim_${paraId}_${idx}`);
+
+  const newUnits = splitByMaru(val);
+  const doc = getActiveDoc();
+  const para = doc.paragraphs.find(p => p.id === paraId);
+  const { units: currentAllUnits } = getParaUnitsAndMeta(para);
+  const origEnd = Number(ta.dataset.origEnd);
+  const hasFollowing = !Number.isNaN(origEnd)
+    ? origEnd < (para.primaryText || "").length
+    : idx < currentAllUnits.length - 1;
+  const endsWithMaru = /。[」』]*\\s*$/.test(val);
+  const unbalanced = hasUnbalancedInlineDelimiters(val);
+  const willChangeSegmentation = unbalanced || (newUnits.length !== 1) || (hasFollowing && !endsWithMaru);"""
+        out = out.replace(old_input_fn, new_input_fn, 1)
+
+        old_apply_label = """      applyBtn.textContent = !endsWithMaru && hasFollowing
+        ? `⚡ Apply Merge`
+        : `⚡ Apply (${newUnits.length} sents)`;"""
+        new_apply_label = """      applyBtn.textContent = unbalanced
+        ? `Unclosed ( ) / {{ }}`
+        : (!endsWithMaru && hasFollowing
+          ? `⚡ Apply Merge`
+          : `⚡ Apply (${newUnits.length} sents)`);"""
+        out = out.replace(old_apply_label, new_apply_label, 1)
+
+        out = out.replace(
+            'onchange="if(this.dataset.dirtyDanku===\'1\'){applyPrimarySentenceEdit(',
+            'onchange="if(this.dataset.dirtyDanku===\'1\' && !hasUnbalancedInlineDelimiters(this.value)){applyPrimarySentenceEdit(',
+            1,
+        )
+
+        old_commit_fn = """  if (!willChangeSegmentation) {
+    commitPrimarySliceReplacement(para, idx, val, false);
+  }
+}
+
+function applyPrimarySentenceEdit(taId, paraId, idx) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  ta.dataset.dirtyDanku = "0";
+  const doc = getActiveDoc();
+  const para = doc.paragraphs.find(p => p.id === paraId);
+  if (!para) return;
+  commitPrimarySliceReplacement(para, idx, ta.value, true);
+}
+
+function commitPrimarySliceReplacement(para, idx, replacementText, fullReRender) {
+  pushUndoSnapshot(fullReRender ? "Edit sentence punctuation" : "Edit original text", fullReRender ? null : `prim_${para.id}_${idx}`);
+  const { units, metaArr } = getParaUnitsAndMeta(para);
+  if (units.length === 0) {
+    para.primaryText = replacementText;
+    saveState(activeDocId);
+    if (fullReRender) { renderPrimaryStage(); renderCompanionWindow(); }
+    return;
+  }
+
+  const charStart = units[idx].start;
+  const charEnd = units[idx].end;
+  const oldRaw = para.primaryText || "";
+  const nextRaw = oldRaw.slice(0, charStart) + replacementText + oldRaw.slice(charEnd);"""
+
+        new_commit_fn = """  if (!willChangeSegmentation) {
+    commitPrimarySliceReplacement(para, idx, val, false, ta);
+  }
+}
+
+function applyPrimarySentenceEdit(taId, paraId, idx) {
+  const ta = document.getElementById(taId);
+  if (!ta) return;
+  ta.dataset.dirtyDanku = "0";
+  const doc = getActiveDoc();
+  const para = doc.paragraphs.find(p => p.id === paraId);
+  if (!para) return;
+  commitPrimarySliceReplacement(para, idx, ta.value, true, ta);
+}
+
+function commitPrimarySliceReplacement(para, idx, replacementText, fullReRender, taEl) {
+  pushUndoSnapshot(fullReRender ? "Edit sentence punctuation" : "Edit original text", fullReRender ? null : `prim_${para.id}_${idx}`);
+  const { units, metaArr } = getParaUnitsAndMeta(para);
+  if (units.length === 0 && !taEl) {
+    para.primaryText = replacementText;
+    saveState(activeDocId);
+    if (fullReRender) { renderPrimaryStage(); renderCompanionWindow(); }
+    return;
+  }
+
+  const oldRaw = para.primaryText || "";
+  const pinnedStart = taEl && taEl.dataset && taEl.dataset.origStart !== undefined ? Number(taEl.dataset.origStart) : NaN;
+  const pinnedEnd = taEl && taEl.dataset && taEl.dataset.origEnd !== undefined ? Number(taEl.dataset.origEnd) : NaN;
+  const charStart = !Number.isNaN(pinnedStart) ? pinnedStart : (units[idx] ? units[idx].start : 0);
+  const charEnd = !Number.isNaN(pinnedEnd) ? pinnedEnd : (units[idx] ? units[idx].end : oldRaw.length);
+  const nextRaw = oldRaw.slice(0, charStart) + replacementText + oldRaw.slice(charEnd);
+  if (taEl && taEl.dataset && !fullReRender) {
+    taEl.dataset.origStart = String(charStart);
+    taEl.dataset.origEnd = String(charStart + replacementText.length);
+  }"""
+        out = out.replace(old_commit_fn, new_commit_fn, 1)
     return out
 
 
@@ -1138,6 +1312,32 @@ body.jp-horizontal .warichu-box {
     return out
 
 
+def transform_seed_corpus_js(raw: str) -> str:
+    out = raw
+    # Bound unclosed '(' / '{{' / '[[' lookahead in splitByMaru so a typo never swallows the rest of a paragraph
+    old_loop = """    if (ch === "{" && next === "{") { braceDepth++; i++; continue; }
+    if (ch === "}" && next === "}") { braceDepth = Math.max(0, braceDepth - 1); i++; continue; }
+    if (ch === "[" && next === "[") { bracketDepth++; i++; continue; }
+    if (ch === "]" && next === "]") { bracketDepth = Math.max(0, bracketDepth - 1); i++; continue; }
+    if (ch === "（" || ch === "(") { parenDepth++; continue; }
+    if (ch === "）" || ch === ")") { parenDepth = Math.max(0, parenDepth - 1); continue; }"""
+
+    new_loop = """    if (ch === "{" && next === "{" && str.indexOf("}}", i + 2) !== -1) { braceDepth++; i++; continue; }
+    if (ch === "}" && next === "}") { braceDepth = Math.max(0, braceDepth - 1); i++; continue; }
+    if (ch === "[" && next === "[" && str.indexOf("]]", i + 2) !== -1) { bracketDepth++; i++; continue; }
+    if (ch === "]" && next === "]") { bracketDepth = Math.max(0, bracketDepth - 1); i++; continue; }
+    if (ch === "（" || ch === "(") {
+      const closeHalf = str.indexOf(")", i + 1);
+      const closeFull = str.indexOf("）", i + 1);
+      const nearestClose = (closeHalf >= 0 && closeFull >= 0) ? Math.min(closeHalf, closeFull) : Math.max(closeHalf, closeFull);
+      if (nearestClose !== -1 && (nearestClose - i) <= 240) { parenDepth++; continue; }
+    }
+    if (ch === "）" || ch === ")") { parenDepth = Math.max(0, parenDepth - 1); continue; }"""
+    if "nearestClose" not in out:
+        out = out.replace(old_loop, new_loop, 1)
+    return out
+
+
 def sync_from_mac(mac_webui_dir: Path) -> None:
     if not mac_webui_dir.is_dir():
         raise FileNotFoundError(f"Mac WebUI directory not found: {mac_webui_dir}")
@@ -1145,7 +1345,7 @@ def sync_from_mac(mac_webui_dir: Path) -> None:
     SRC_DIR.mkdir(parents=True, exist_ok=True)
     copy_transforms = {
         "styles.css": transform_styles_css,
-        "seed-corpus.js": lambda s: s,
+        "seed-corpus.js": transform_seed_corpus_js,
         "export.js": transform_export_js,
         "dictionary.js": transform_dictionary_js,
         "ai-agent.js": transform_ai_agent_js,

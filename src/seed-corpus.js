@@ -25,11 +25,16 @@ function splitByMaru(rawText) {
     const ch = str[i];
     const next = str[i + 1] || "";
 
-    if (ch === "{" && next === "{") { braceDepth++; i++; continue; }
+    if (ch === "{" && next === "{" && str.indexOf("}}", i + 2) !== -1) { braceDepth++; i++; continue; }
     if (ch === "}" && next === "}") { braceDepth = Math.max(0, braceDepth - 1); i++; continue; }
-    if (ch === "[" && next === "[") { bracketDepth++; i++; continue; }
+    if (ch === "[" && next === "[" && str.indexOf("]]", i + 2) !== -1) { bracketDepth++; i++; continue; }
     if (ch === "]" && next === "]") { bracketDepth = Math.max(0, bracketDepth - 1); i++; continue; }
-    if (ch === "（" || ch === "(") { parenDepth++; continue; }
+    if (ch === "（" || ch === "(") {
+      const closeHalf = str.indexOf(")", i + 1);
+      const closeFull = str.indexOf("）", i + 1);
+      const nearestClose = (closeHalf >= 0 && closeFull >= 0) ? Math.min(closeHalf, closeFull) : Math.max(closeHalf, closeFull);
+      if (nearestClose !== -1 && (nearestClose - i) <= 240) { parenDepth++; continue; }
+    }
     if (ch === "）" || ch === ")") { parenDepth = Math.max(0, parenDepth - 1); continue; }
 
     if (ch === "。" && braceDepth === 0 && bracketDepth === 0 && parenDepth === 0) {

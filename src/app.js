@@ -2796,6 +2796,7 @@ function renderPrimarySentenceCard(doc, para, units, idx) {
             <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'ruby')">+振仮名</button>
             <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'kun')">+訓読</button>
             <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'var')">+校異</button>
+            <button type="button" class="markup-btn" onclick="wrapPrimaryMarkup('${taId}', '${para.id}', ${idx}, 'warichu')">+割注</button>
           </span>
           <span class="markup-group">
             <button type="button" class="markup-btn danku-pending" id="${applyBtnId}" style="display:none;" onclick="applyPrimarySentenceEdit('${taId}', '${para.id}', ${idx})">⚡ Apply</button>
@@ -2806,9 +2807,11 @@ function renderPrimarySentenceCard(doc, para, units, idx) {
           class="layer-textarea jp-input"
           data-para-id="${para.id}"
           data-start-idx="${idx}"
+          data-orig-start="${units[idx] ? units[idx].start : 0}"
+          data-orig-end="${units[idx] ? units[idx].end : 0}"
           data-dirty-danku="0"
           oninput="onPrimarySentenceInput('${taId}', '${previewId}', '${applyBtnId}', '${para.id}', ${idx})"
-          onchange="if(this.dataset.dirtyDanku==='1'){applyPrimarySentenceEdit('${taId}','${para.id}',${idx});}"
+          onchange="if(this.dataset.dirtyDanku==='1' && !hasUnbalancedInlineDelimiters(this.value)){applyPrimarySentenceEdit('${taId}','${para.id}',${idx});}"
           onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();applyPrimarySentenceEdit('${taId}','${para.id}',${idx});}"
         >${escapeHtml(sentText)}</textarea>
       </div>
@@ -2845,6 +2848,7 @@ function renderOptionalKakikudashiCard(doc, para, idx, sentMeta) {
             <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'ruby')">+振仮名</button>
             <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'kun')">+訓読</button>
             <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'var')">+校異</button>
+            <button type="button" class="markup-btn" onclick="wrapKakikudashiMarkup('${taId}', '${previewId}', '${para.id}', ${idx}, 'warichu')">+割注</button>
           </span>
         </div>
         <textarea
@@ -2995,6 +2999,7 @@ function wrapKakikudashiMarkup(taId, previewId, paraId, idx, kind) {
     const sel = rawSel || "字";
     if (kind === "kun") rep = `[[${sel}|別訓]]`;
     if (kind === "var") rep = `{{${sel}|校異注}}`;
+    if (kind === "warichu") rep = rawSel ? `((${rawSel}))` : `((［考］右行|左行))`;
   }
   ta.value = ta.value.substring(0, s) + rep + ta.value.substring(e);
   ta.focus();
@@ -3016,11 +3021,27 @@ function wrapPrimaryMarkup(taId, paraId, idx, kind) {
     const sel = rawSel || "字";
     if (kind === "kun") rep = `[[${sel}|別訓]]`;
     if (kind === "var") rep = `{{${sel}|校異注}}`;
+    if (kind === "warichu") rep = rawSel ? `((${rawSel}))` : `((［考］右行|左行))`;
   }
   ta.value = ta.value.substring(0, s) + rep + ta.value.substring(e);
   ta.focus();
   if (caretPos !== null) ta.setSelectionRange(caretPos, caretPos);
   onPrimarySentenceInput(taId, `cw_prev_prim_${paraId}`, `cw_danku_btn_${paraId}`, paraId, idx);
+}
+
+function hasUnbalancedInlineDelimiters(str) {
+  const s = String(str || "");
+  let paren = 0, brace = 0, bracket = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i], next = s[i + 1] || "";
+    if (ch === "{" && next === "{") { brace++; i++; continue; }
+    if (ch === "}" && next === "}") { if (brace === 0) return true; brace--; i++; continue; }
+    if (ch === "[" && next === "[") { bracket++; i++; continue; }
+    if (ch === "]" && next === "]") { if (bracket === 0) return true; bracket--; i++; continue; }
+    if (ch === "(" || ch === "（") { paren++; continue; }
+    if (ch === ")" || ch === "）") { if (paren === 0) return true; paren--; continue; }
+  }
+  return paren !== 0 || brace !== 0 || bracket !== 0;
 }
 
 function onPrimarySentenceInput(taId, previewId, applyBtnId, paraId, idx) {
@@ -3034,9 +3055,13 @@ function onPrimarySentenceInput(taId, previewId, applyBtnId, paraId, idx) {
   const doc = getActiveDoc();
   const para = doc.paragraphs.find(p => p.id === paraId);
   const { units: currentAllUnits } = getParaUnitsAndMeta(para);
-  const hasFollowing = idx < currentAllUnits.length - 1;
+  const origEnd = Number(ta.dataset.origEnd);
+  const hasFollowing = !Number.isNaN(origEnd)
+    ? origEnd < (para.primaryText || "").length
+    : idx < currentAllUnits.length - 1;
   const endsWithMaru = /。[」』]*\s*$/.test(val);
-  const willChangeSegmentation = (newUnits.length !== 1) || (hasFollowing && !endsWithMaru);
+  const unbalanced = hasUnbalancedInlineDelimiters(val);
+  const willChangeSegmentation = unbalanced || (newUnits.length !== 1) || (hasFollowing && !endsWithMaru);
 
   ta.dataset.dirtyDanku = willChangeSegmentation ? "1" : "0";
 
@@ -3044,14 +3069,16 @@ function onPrimarySentenceInput(taId, previewId, applyBtnId, paraId, idx) {
   if (applyBtn) {
     applyBtn.style.display = willChangeSegmentation ? "inline-block" : "none";
     if (willChangeSegmentation) {
-      applyBtn.textContent = !endsWithMaru && hasFollowing
-        ? `⚡ Apply Merge`
-        : `⚡ Apply (${newUnits.length} sents)`;
+      applyBtn.textContent = unbalanced
+        ? `Unclosed ( ) / {{ }}`
+        : (!endsWithMaru && hasFollowing
+          ? `⚡ Apply Merge`
+          : `⚡ Apply (${newUnits.length} sents)`);
     }
   }
 
   if (!willChangeSegmentation) {
-    commitPrimarySliceReplacement(para, idx, val, false);
+    commitPrimarySliceReplacement(para, idx, val, false, ta);
   }
 }
 
@@ -3062,23 +3089,29 @@ function applyPrimarySentenceEdit(taId, paraId, idx) {
   const doc = getActiveDoc();
   const para = doc.paragraphs.find(p => p.id === paraId);
   if (!para) return;
-  commitPrimarySliceReplacement(para, idx, ta.value, true);
+  commitPrimarySliceReplacement(para, idx, ta.value, true, ta);
 }
 
-function commitPrimarySliceReplacement(para, idx, replacementText, fullReRender) {
+function commitPrimarySliceReplacement(para, idx, replacementText, fullReRender, taEl) {
   pushUndoSnapshot(fullReRender ? "Edit sentence punctuation" : "Edit original text", fullReRender ? null : `prim_${para.id}_${idx}`);
   const { units, metaArr } = getParaUnitsAndMeta(para);
-  if (units.length === 0) {
+  if (units.length === 0 && !taEl) {
     para.primaryText = replacementText;
     saveState(activeDocId);
     if (fullReRender) { renderPrimaryStage(); renderCompanionWindow(); }
     return;
   }
 
-  const charStart = units[idx].start;
-  const charEnd = units[idx].end;
   const oldRaw = para.primaryText || "";
+  const pinnedStart = taEl && taEl.dataset && taEl.dataset.origStart !== undefined ? Number(taEl.dataset.origStart) : NaN;
+  const pinnedEnd = taEl && taEl.dataset && taEl.dataset.origEnd !== undefined ? Number(taEl.dataset.origEnd) : NaN;
+  const charStart = !Number.isNaN(pinnedStart) ? pinnedStart : (units[idx] ? units[idx].start : 0);
+  const charEnd = !Number.isNaN(pinnedEnd) ? pinnedEnd : (units[idx] ? units[idx].end : oldRaw.length);
   const nextRaw = oldRaw.slice(0, charStart) + replacementText + oldRaw.slice(charEnd);
+  if (taEl && taEl.dataset && !fullReRender) {
+    taEl.dataset.origStart = String(charStart);
+    taEl.dataset.origEnd = String(charStart + replacementText.length);
+  }
 
   const oldCount = units.length;
   const newUnits = splitByMaru(nextRaw);
