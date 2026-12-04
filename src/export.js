@@ -1174,23 +1174,90 @@ window.applyImportedJsonString = async function(rawJsonStr) {
       stageView = "primary";
       flushLocalStateSaveNow();
     } else if (parsed && Array.isArray(parsed.corpus) && parsed.corpus.length > 0) {
-      const ok = confirm(
-        `Replace your entire library (${state.corpus.length} text(s)) with this backup (${parsed.corpus.length} text(s))?\n\nA safety snapshot of your current library will be saved in Backups/ before replacing.`
-      );
-      if (!ok) return;
+      const incomingDocs = parsed.corpus.map(normalizeDocSchema).filter(Boolean);
+      const currentCount = (state.corpus || []).length;
+      const existingIds = new Set((state.corpus || []).map(d => d.id));
+      const overlapCount = incomingDocs.filter(d => existingIds.has(d.id)).length;
+      const newCount = incomingDocs.length - overlapCount;
+
+      const choice = await promptFullBackupImportMode({
+        currentCount,
+        incomingCount: incomingDocs.length,
+        newCount,
+        overlapCount
+      });
+      if (!choice || choice.mode === "cancel") return;
+
       if (nativeBridge.isAvailable) {
         try { await nativeBridge.invoke("createPreImportBackup"); } catch (_) {}
       }
-      pushUndoSnapshot("Restore JSON backup", "");
-      state = {
-        corpus: parsed.corpus.map(normalizeDocSchema),
-        kunSelections: parsed.kunSelections || {},
-        folders: Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolderPath).filter(Boolean) : []
-      };
-      activeDocId = state.corpus[0].id;
-      activeSelection = null;
-      stageView = "primary";
-      flushLocalStateSaveNow();
+
+      if (choice.mode === "merge") {
+        pushUndoSnapshot("Merge JSON backup", "");
+        let added = 0;
+        let replaced = 0;
+        let duplicated = 0;
+        let firstImportedId = null;
+
+        incomingDocs.forEach(docCopy => {
+          const idx = state.corpus.findIndex(d => d.id === docCopy.id);
+          if (idx >= 0) {
+            if (choice.replaceMatching) {
+              state.corpus[idx] = docCopy;
+              replaced++;
+            } else {
+              let uniqueId = docCopy.id + "_imp_" + Math.random().toString(36).slice(2, 6);
+              while (state.corpus.some(d => d.id === uniqueId)) {
+                uniqueId = docCopy.id + "_imp_" + Math.random().toString(36).slice(2, 6);
+              }
+              docCopy.id = uniqueId;
+              state.corpus.push(docCopy);
+              duplicated++;
+            }
+          } else {
+            state.corpus.push(docCopy);
+            added++;
+          }
+          if (!firstImportedId) firstImportedId = docCopy.id;
+          if (docCopy.folder && typeof ensureLibraryFolderRecorded === "function") {
+            ensureLibraryFolderRecorded(docCopy.folder);
+          }
+        });
+
+        if (Array.isArray(parsed.folders)) {
+          parsed.folders.forEach(f => {
+            const clean = typeof normalizeFolderPath === "function" ? normalizeFolderPath(f) : String(f || "").trim();
+            if (clean && typeof ensureLibraryFolderRecorded === "function") ensureLibraryFolderRecorded(clean);
+          });
+        }
+        if (parsed.kunSelections && typeof parsed.kunSelections === "object") {
+          state.kunSelections = choice.replaceMatching
+            ? { ...(state.kunSelections || {}), ...parsed.kunSelections }
+            : { ...parsed.kunSelections, ...(state.kunSelections || {}) };
+        }
+
+        if (firstImportedId) activeDocId = firstImportedId;
+        activeSelection = null;
+        stageView = "primary";
+        flushLocalStateSaveNow();
+
+        const summaryParts = [];
+        if (added > 0) summaryParts.push(`${added} added`);
+        if (replaced > 0) summaryParts.push(`${replaced} updated`);
+        if (duplicated > 0) summaryParts.push(`${duplicated} imported as separate copies`);
+        alert(`Merged backup into your library (${summaryParts.join(", ") || "no changes"}). Your existing texts were kept.`);
+      } else {
+        pushUndoSnapshot("Restore JSON backup", "");
+        state = {
+          corpus: incomingDocs,
+          kunSelections: parsed.kunSelections || {},
+          folders: Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolderPath).filter(Boolean) : []
+        };
+        activeDocId = state.corpus[0].id;
+        activeSelection = null;
+        stageView = "primary";
+        flushLocalStateSaveNow();
+      }
     } else {
       alert("Invalid JSON file: expected a full workbench backup or a merge update file.");
       return;
@@ -1212,4 +1279,77 @@ function revealDataFolder() {
   } else {
     alert("Local folder reveal is available when running inside the macOS app.");
   }
+}
+
+function promptFullBackupImportMode({ currentCount, incomingCount, newCount, overlapCount }) {
+  return new Promise((resolve) => {
+    if (typeof document === "undefined" || !document.body) {
+      resolve({ mode: "merge", replaceMatching: false });
+      return;
+    }
+    let backdrop = document.getElementById("jsonBackupImportModal");
+    if (!backdrop) {
+      backdrop = document.createElement("div");
+      backdrop.className = "modal-backdrop";
+      backdrop.id = "jsonBackupImportModal";
+      backdrop.style.zIndex = "560";
+      document.body.appendChild(backdrop);
+    }
+
+    const done = (result) => {
+      backdrop.classList.remove("open");
+      backdrop.innerHTML = "";
+      resolve(result);
+    };
+
+    backdrop.onclick = (ev) => {
+      if (ev.target === backdrop) done({ mode: "cancel" });
+    };
+
+    backdrop.innerHTML = `
+      <div class="modal-card" style="width:min(480px,94vw);">
+        <div class="modal-head">
+          <span>Import Library Backup (.json)</span>
+          <button type="button" class="cw-btn" id="jbImpCloseBtn">✕</button>
+        </div>
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.55;">
+          <div>
+            This backup contains <strong>${incomingCount} text(s)</strong> (<strong>${newCount}</strong> new${overlapCount > 0 ? `, <strong>${overlapCount}</strong> with IDs already in your library` : ""}).
+            Your current library has <strong>${currentCount} text(s)</strong>.
+          </div>
+          <div style="padding:10px 12px;border-radius:8px;background:var(--paper-soft, rgba(0,0,0,0.03));border:1px solid var(--border-strong);font-size:12.5px;">
+            <div><strong>Merge (Recommended)</strong> keeps all texts currently in this web app and adds texts from the backup alongside them.</div>
+            ${overlapCount > 0 ? `
+              <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;">
+                <input type="checkbox" id="jbImpReplaceMatching" style="margin-top:3px;">
+                <span>Replace the ${overlapCount} matching text(s) with the backup version (leave unchecked to keep both copies)</span>
+              </label>
+            ` : ""}
+          </div>
+          <div style="font-size:12px;color:var(--ink-muted);">
+            A safety snapshot of your current library will be saved automatically before importing.
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn" id="jbImpReplaceAllBtn" style="color:#b42318;border-color:rgba(180,35,24,0.35);">Replace Entire Library</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn" id="jbImpCancelBtn">Cancel</button>
+              <button type="button" class="btn active" id="jbImpMergeBtn">Merge &amp; Keep Existing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    backdrop.querySelector("#jbImpCloseBtn").onclick = () => done({ mode: "cancel" });
+    backdrop.querySelector("#jbImpCancelBtn").onclick = () => done({ mode: "cancel" });
+    backdrop.querySelector("#jbImpMergeBtn").onclick = () => {
+      const cb = backdrop.querySelector("#jbImpReplaceMatching");
+      done({ mode: "merge", replaceMatching: Boolean(cb && cb.checked) });
+    };
+    backdrop.querySelector("#jbImpReplaceAllBtn").onclick = () => {
+      done({ mode: "replace" });
+    };
+
+    backdrop.classList.add("open");
+  });
 }
