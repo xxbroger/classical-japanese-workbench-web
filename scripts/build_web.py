@@ -1647,8 +1647,28 @@ def build_single_file_html(output_path: Path = OUTPUT_HTML, share_sample_path: P
         if tag not in html:
             raise RuntimeError(f"Expected `{tag}` in src/index.html")
         raw_js = (SRC_DIR / js_name).read_text(encoding="utf-8")
-        if js_name == "seed-corpus.js" and share_sample_path is not None:
-            raw_js = override_seed_corpus_with_single_sample(raw_js, share_sample_path)
+        if share_sample_path is not None:
+            if js_name == "seed-corpus.js":
+                raw_js = override_seed_corpus_with_single_sample(raw_js, share_sample_path)
+            elif js_name == "browser-bridge.js":
+                # Isolate Share build storage so previously opened copies of the regular web app never override the share sample
+                raw_js = (
+                    raw_js
+                    .replace('const WS_DB_NAME = "CJW_Web_Workspace_DB_v1";', 'const WS_DB_NAME = "CJW_Web_Share_DB_v1";', 1)
+                    .replace('const LS_STATE_KEY = "cj_workbench_mac_local_v1";', 'const LS_STATE_KEY = "cj_workbench_share_local_v1";', 1)
+                    .replace('const LS_PREFS_KEY = "cj_workbench_mac_prefs_v1";', 'const LS_PREFS_KEY = "cj_workbench_share_prefs_v1";', 1)
+                )
+            elif js_name == "app.js":
+                sample_payload = json.loads(share_sample_path.read_text(encoding="utf-8"))
+                sample_doc = sample_payload.get("doc") if isinstance(sample_payload, dict) and isinstance(sample_payload.get("doc"), dict) else sample_payload
+                sample_folder = (sample_doc.get("folder") or "").strip() if isinstance(sample_doc, dict) else ""
+                share_folders = json.dumps([sample_folder] if sample_folder else [], ensure_ascii=False)
+                raw_js = (
+                    raw_js
+                    .replace('const FALLBACK_STORAGE_KEY = "cj_workbench_mac_local_v1";', 'const FALLBACK_STORAGE_KEY = "cj_workbench_share_local_v1";', 1)
+                    .replace('const FALLBACK_PREFS_KEY = "cj_workbench_mac_prefs_v1";', 'const FALLBACK_PREFS_KEY = "cj_workbench_share_prefs_v1";', 1)
+                    .replace('folders: ["日本霊異記", "三宝絵"]', f'folders: {share_folders}', 1)
+                )
         safe_js = sanitize_inline_js(raw_js, js_name)
         html = html.replace(tag, f"<script>\n{safe_js}\n</script>", 1)
 
