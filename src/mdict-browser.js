@@ -1307,7 +1307,16 @@
                 siblingMap.set(sib.name.toLowerCase(), sib);
                 const ext = (sib.name.split(".").pop() || "").toLowerCase();
                 const sibBase = sib.name.slice(0, -(ext.length + 1));
-                if (ext === "mdd" && (sibBase === stem || sibBase.startsWith(stem + "."))) {
+                if (
+                  ext === "mdd" &&
+                  (sibBase === stem ||
+                    sibBase.startsWith(stem + ".") ||
+                    sibBase.startsWith(stem + "-") ||
+                    sibBase.startsWith(stem + "_") ||
+                    sibBase.startsWith(stem + " ") ||
+                    sibBase.startsWith(stem + "(") ||
+                    mdxFiles.length === 1)
+                ) {
                   try {
                     const mddR = await MDictBrowserReader.open(sib.blob, sib.name);
                     mddReaders.push(mddR);
@@ -1556,7 +1565,7 @@
       const decoded = (() => {
         try { return decodeURIComponent(rawRef); } catch (_) { return rawRef; }
       })();
-      const cleanRel = decoded.replace(/\\/g, "/").replace(/^\/+/, "").split("#")[0].split("?")[0];
+      const cleanRel = decoded.replace(/^file:\/\/*/i, "").replace(/\\/g, "/").replace(/^\/+/, "").split("#")[0].split("?")[0];
       if (!cleanRel || cleanRel.includes("..")) return null;
 
       const cacheKey = `${dict.id}:${cleanRel.toLowerCase()}`;
