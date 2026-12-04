@@ -777,15 +777,39 @@ function parsePlainMarkdownToDoc(mdStr, filename) {
   const fallbackTitle = String(filename || "Imported Markdown").replace(/\.(md|markdown|txt)$/i, "");
   const title = (titleMatch && titleMatch[1].trim()) || fallbackTitle;
 
-  const getSection = (heading) => {
-    const re = new RegExp(`^##\\s+${heading}\\s*$\\n([\\s\\S]*?)(?=^##\\s+|$(?!\\n))`, "m");
-    const m = raw.match(re);
-    return m ? m[1].trim() : "";
+  // Extract optional Author and > Metadata from header block before first ## heading
+  let author = "";
+  let metadata = filename ? `Imported from ${filename}` : "";
+  const firstH2Idx = raw.search(/^##\s+/m);
+  const headerChunk = (firstH2Idx >= 0 ? raw.slice(0, firstH2Idx) : raw).replace(/^#\s+.+$/m, "").trim();
+  if (headerChunk) {
+    const headerLines = headerChunk.split("\n").map(l => l.trim()).filter(Boolean);
+    const metaLines = [];
+    headerLines.forEach(line => {
+      if (line.startsWith(">")) {
+        const cleaned = line.replace(/^>+\s*/, "").trim();
+        if (cleaned) metaLines.push(cleaned);
+      } else if (!author && !line.startsWith("#") && !line.startsWith("- ")) {
+        author = line;
+      }
+    });
+    if (metaLines.length) metadata = metaLines.join(" ");
+  }
+
+  const getSection = (aliases) => {
+    for (const heading of aliases) {
+      const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`^##\\s+${escaped}\\s*$\\n([\\s\\S]*?)(?=^##\\s+|$(?!\\n))`, "im");
+      const m = raw.match(re);
+      if (m && m[1] && m[1].trim()) return m[1].trim();
+    }
+    return "";
   };
 
-  const primSec = getSection("原文");
-  const kkSec = getSection("書き下し");
-  const enSec = getSection("English Translation");
+  const primSec = getSection(["原文", "漢文", "Primary Text", "Original Text"]);
+  const kkSec = getSection(["書き下し", "書き下し文", "訓読", "Kakikudashi"]);
+  const enSec = getSection(["English Translation", "English", "Translation"]);
+  const notesSec = getSection(["Editorial Notes", "Philological Notes", "Notes", "Footnotes"]);
 
   const splitBlocks = (s) => s ? s.split(/\n\s*\n+/).map(x => parseMarkdownRubyToParens(x).trim()).filter(Boolean) : [];
   let primBlocks = splitBlocks(primSec);
@@ -797,26 +821,175 @@ function parsePlainMarkdownToDoc(mdStr, filename) {
     primBlocks = splitBlocks(bodyOnly);
   }
 
+  const splitEnSentences = (txt) => {
+    const s = String(txt || "").trim();
+    if (!s) return [];
+    const spans = [];
+    const re = /[^.!?]+(?:[.!?]+["'”’\])]*)?/g;
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      const seg = m[0].trim();
+      if (!seg) continue;
+      const start = s.indexOf(seg, m.index);
+      spans.push({ start, end: start + seg.length, snapshot: seg });
+    }
+    return spans;
+  };
+
   const maxLen = Math.max(1, primBlocks.length, kkBlocks.length, enBlocks.length);
   const paragraphs = [];
   for (let i = 0; i < maxLen; i++) {
+    const pText = primBlocks[i] || "";
+    const kkText = kkBlocks[i] || "";
+    const enText = enBlocks[i] || "";
+    const pUnits = (typeof splitByMaru === "function") ? splitByMaru(pText) : (pText ? [{ text: pText }] : []);
+    const slotCount = Math.max(1, pUnits.length);
+    const kkUnits = (typeof splitByMaru === "function" && kkText) ? splitByMaru(kkText) : [];
+    const enUnits = enText ? splitEnSentences(enText) : [];
+
+    const sentMeta = [];
+    for (let s = 0; s < slotCount; s++) {
+      let kkRanges = [];
+      let enRanges = [];
+      if (kkText) {
+        if (kkUnits.length === slotCount && kkUnits[s]) {
+          kkRanges = [{ start: kkUnits[s].start, end: kkUnits[s].end, snapshot: kkUnits[s].text }];
+        } else if (slotCount === 1) {
+          kkRanges = [{ start: 0, end: kkText.length, snapshot: kkText }];
+        }
+      }
+      if (enText) {
+        if (enUnits.length === slotCount && enUnits[s]) {
+          enRanges = [enUnits[s]];
+        } else if (slotCount === 1) {
+          enRanges = [{ start: 0, end: enText.length, snapshot: enText }];
+        }
+      }
+      sentMeta.push({ kkRanges, enRanges, notes: [] });
+    }
+
     paragraphs.push({
       id: `p${i + 1}`,
       label: `第${i + 1}段`,
-      primaryText: primBlocks[i] || "",
-      kakikudashiText: kkBlocks[i] || "",
-      englishText: enBlocks[i] || "",
-      sentMeta: [],
+      primaryText: pText,
+      kakikudashiText: kkText,
+      englishText: enText,
+      sentMeta,
       highlights: []
     });
   }
+
+  // Parse ## Editorial Notes bullets from Firebase / Workbench Markdown exports
+  let importedNotesCount = 0;
+  if (notesSec) {
+    const noteItems = [];
+    notesSec.split("\n").forEach(line => {
+      if (/^\s*-\s+/.test(line)) {
+        noteItems.push(line.replace(/^\s*-\s+/, "").trim());
+      } else if (noteItems.length > 0 && line.trim()) {
+        noteItems[noteItems.length - 1] += "\n" + line.trim();
+      }
+    });
+
+    const findSnippetInLayer = (layerKey, snippet) => {
+      const clean = String(snippet || "").replace(/[…]+$/g, "").replace(/\.{3}$/g, "").trim();
+      if (!clean) return null;
+      const field = layerKey === "kakikudashi" ? "kakikudashiText" : (layerKey === "english" ? "englishText" : "primaryText");
+      for (const p of paragraphs) {
+        const hay = p[field] || "";
+        if (!hay) continue;
+        let idx = hay.indexOf(clean);
+        if (idx >= 0) return { para: p, start: idx, end: idx + clean.length, snapshot: hay.slice(idx, idx + clean.length) };
+        if (layerKey === "english") {
+          idx = hay.toLowerCase().indexOf(clean.toLowerCase());
+          if (idx >= 0) return { para: p, start: idx, end: idx + clean.length, snapshot: hay.slice(idx, idx + clean.length) };
+        }
+      }
+      return null;
+    };
+
+    const findSentenceForSnippet = (snippet) => {
+      const clean = String(snippet || "").replace(/[…]+$/g, "").replace(/\.{3}$/g, "").trim();
+      if (!clean) return null;
+      for (const p of paragraphs) {
+        const units = (typeof splitByMaru === "function") ? splitByMaru(p.primaryText || "") : [];
+        for (let si = 0; si < units.length; si++) {
+          if ((units[si].text || "").includes(clean)) {
+            return { para: p, sentIdx: si };
+          }
+        }
+      }
+      return null;
+    };
+
+    const nowIso = new Date().toISOString();
+    noteItems.forEach((item, idx) => {
+      // Format: **[1] [原文] 「snippet」** (Author · timestamp): note text
+      //     or: **[1] 「snippet」** (Author · timestamp): note text
+      //     or: **[1]** (Author): note text
+      let layerKey = "";
+      let snippet = "";
+      let noteAuthor = "Imported";
+      let noteText = item;
+
+      const m = item.match(/^\*\*\[\d+\]\s*(?:\[(原文|書き下し|English|EN|漢文)\]\s*)?(?:「([^」]*)」|"([^"]*)")?\*\*\s*(?:\(([^)]*)\))?\s*[:：]\s*([\s\S]*)$/i);
+      if (m) {
+        const rawLayer = (m[1] || "").trim().toLowerCase();
+        if (rawLayer === "原文" || rawLayer === "漢文") layerKey = "primary";
+        else if (rawLayer === "書き下し") layerKey = "kakikudashi";
+        else if (rawLayer === "english" || rawLayer === "en") layerKey = "english";
+        snippet = (m[2] || m[3] || "").trim();
+        if (m[4]) {
+          noteAuthor = m[4].split("·")[0].trim() || "Imported";
+        }
+        noteText = (m[5] || "").trim();
+      }
+
+      if (!noteText) return;
+      const noteObj = { author: noteAuthor, text: noteText, createdAt: nowIso, updatedAt: nowIso };
+      importedNotesCount++;
+
+      if (layerKey && snippet) {
+        const match = findSnippetInLayer(layerKey, snippet);
+        if (match) {
+          match.para.highlights.push({
+            id: `hl_imp_${Date.now().toString(36)}_${idx}`,
+            layer: layerKey,
+            start: match.start,
+            end: match.end,
+            color: "amber",
+            snapshot: match.snapshot,
+            note: noteObj,
+            comments: []
+          });
+          return;
+        }
+      }
+
+      const sentMatch = snippet ? findSentenceForSnippet(snippet) : null;
+      if (sentMatch) {
+        if (!sentMatch.para.sentMeta[sentMatch.sentIdx]) {
+          sentMatch.para.sentMeta[sentMatch.sentIdx] = { kkRanges: [], enRanges: [], notes: [] };
+        }
+        sentMatch.para.sentMeta[sentMatch.sentIdx].notes.push(noteObj);
+      } else {
+        const fallbackPrefix = snippet ? `[${snippet}] ` : "";
+        paragraphs[0].sentMeta[0].notes.push({
+          ...noteObj,
+          text: fallbackPrefix + noteObj.text
+        });
+      }
+    });
+  }
+
   return {
     id: "doc_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
     title,
-    author: "",
+    author,
     folder: "",
-    metadata: filename ? `Imported from ${filename}` : "",
+    metadata,
     hasKakikudashi: kkBlocks.length > 0,
+    _importedNotesCount: importedNotesCount,
     paragraphs
   };
 }
@@ -897,7 +1070,11 @@ window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {
   syncNativeWindowSubtitle();
 
   if (!isLossless) {
-    alert(`Imported "${normalized.title}" as plain Markdown (no embedded Workbench annotations were found in this file).`);
+    const parts = [`${(normalized.paragraphs || []).length} paragraph(s)`];
+    if (normalized.hasKakikudashi) parts.push("書き下し");
+    if ((normalized.paragraphs || []).some(p => (p.englishText || "").trim())) parts.push("English");
+    if (importedDoc && importedDoc._importedNotesCount > 0) parts.push(`${importedDoc._importedNotesCount} editorial note(s)`);
+    alert(`Imported "${normalized.title}" (${parts.join(", ")}).`);
   }
 };
 

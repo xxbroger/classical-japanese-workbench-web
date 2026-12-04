@@ -108,6 +108,9 @@ function normalizeParagraphSchema(rawPara, docStyle) {
         };
       });
       kakikudashiText = kkParts.join("");
+      if (!kakikudashiText && typeof rawPara.kakikudashiText === "string" && rawPara.kakikudashiText.trim()) {
+        kakikudashiText = (docStyle === "wabun" && rawPara.kakikudashiText === rawPara.primaryText) ? "" : rawPara.kakikudashiText;
+      }
     }
 
     while (sentMeta.length < pUnits.length) {
