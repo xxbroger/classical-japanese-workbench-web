@@ -1092,18 +1092,16 @@ def transform_styles_css(raw: str) -> str:
 
 /* ============================================================================
    INLINE WARICHU (割注 / DOUBLE-COLUMN SPLIT NOTES) & BOXED SIGLA (［考］)
+   Uses pure inline-block + block children (avoids Chromium/WebKit inline-flex
+   vertical-rl line-breaking/clipping bugs).
    ============================================================================ */
 .warichu {
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: flex-start;
-  vertical-align: baseline;
+  display: inline-block;
+  vertical-align: middle;
   text-indent: 0;
   font-size: 0.54em;
-  line-height: 1.06;
+  line-height: 1.12;
   letter-spacing: 0.02em;
-  gap: 0.08em;
   margin: 0.12em 0;
   padding: 0;
   color: inherit;
@@ -1116,9 +1114,7 @@ def transform_styles_css(raw: str) -> str:
 }
 
 .warichu-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-block;
   text-indent: 0;
   border: 1px solid currentColor;
   padding: 0.04em 0.06em;
