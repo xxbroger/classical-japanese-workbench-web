@@ -100,7 +100,7 @@ async function dictAddFilesAction() {
 }"""
         out = out.replace(target_fn, replacement_fn, 1)
 
-    if "dictAddFilesAction()" not in out:
+    if 'onclick="dictAddFilesAction()"' not in out:
         out = out.replace(
             '<button type="button" class="btn active" onclick="dictAddFolderAction()">+ Add Dictionary Folder…</button>',
             '<button type="button" class="btn active" onclick="dictAddFolderAction()">+ Add Dictionary Folder…</button>\n'
@@ -108,9 +108,22 @@ async function dictAddFilesAction() {
             1,
         )
 
+    # Fix unescaped backticks inside template literal in upstream dictionary.js (throws TypeError when 0 dicts loaded)
+    out = out.replace(
+        "No `.mdx` dictionaries found yet.",
+        "No <code>.mdx</code> dictionaries found yet.",
+    )
+
     out = out.replace(
         "Click <strong>+ Add Dictionary Folder…</strong> to link a folder of `.mdx`/`.mdd` files (read-only).",
         "Click <strong>+ Add Dictionary Folder…</strong> (or <strong>+ Add .mdx / .mdd Files…</strong>) to load local MDict dictionaries (read-only).",
+    )
+
+    out = out.replace(
+        'entriesEl.innerHTML = `<div class="dict-status-msg">Enter a word above to search across ${enabledCount} enabled offline MDict dictionaries, or click <strong>Manage</strong> to choose folders and reorder priority.</div>`;',
+        'entriesEl.innerHTML = dictState.dictionaries.length === 0\n'
+        '      ? `<div class="dict-empty-state"><div class="dict-empty-mark">辞</div><div class="dict-empty-title">No offline dictionaries loaded yet</div><div class="dict-empty-text">Link a folder of local <code>.mdx</code> / <code>.mdd</code> dictionaries or select individual files to search offline (strictly read-only).</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;"><button type="button" class="btn active" onclick="dictAddFolderAction()">+ Add Dictionary Folder…</button><button type="button" class="btn" onclick="dictAddFilesAction()">+ Add .mdx / .mdd Files…</button></div></div>`\n'
+        '      : `<div class="dict-status-msg">Enter a word above to search across ${enabledCount} enabled offline MDict dictionaries, or click <strong>Manage</strong> to choose folders and reorder priority.</div>`;',
     )
     return out
 

@@ -893,12 +893,13 @@ function renderDictionaryPanel(loadingMsg) {
             </div>
           </div>
         `).join("")
-      : `<div class="dict-status-msg">No `.mdx` dictionaries found yet.</div>`;
+      : `<div class="dict-status-msg">No <code>.mdx</code> dictionaries found yet.</div>`;
 
     body.innerHTML = `
       <div class="dict-mgr-wrap">
         <div class="dict-mgr-toolbar">
           <button type="button" class="btn active" onclick="dictAddFolderAction()">+ Add Dictionary Folder…</button>
+          <button type="button" class="btn" onclick="dictAddFilesAction()">+ Add .mdx / .mdd Files…</button>
           <button type="button" class="btn" onclick="dictReloadAction()">↻ Rescan</button>
           <span class="dict-mgr-note">Strictly read-only — source dictionary files are never modified.</span>
         </div>
@@ -943,7 +944,9 @@ function renderDictionaryPanel(loadingMsg) {
   }
 
   if (!dictState.panelQuery) {
-    entriesEl.innerHTML = `<div class="dict-status-msg">Enter a word above to search across ${enabledCount} enabled offline MDict dictionaries, or click <strong>Manage</strong> to choose folders and reorder priority.</div>`;
+    entriesEl.innerHTML = dictState.dictionaries.length === 0
+      ? `<div class="dict-empty-state"><div class="dict-empty-mark">辞</div><div class="dict-empty-title">No offline dictionaries loaded yet</div><div class="dict-empty-text">Link a folder of local <code>.mdx</code> / <code>.mdd</code> dictionaries or select individual files to search offline (strictly read-only).</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;"><button type="button" class="btn active" onclick="dictAddFolderAction()">+ Add Dictionary Folder…</button><button type="button" class="btn" onclick="dictAddFilesAction()">+ Add .mdx / .mdd Files…</button></div></div>`
+      : `<div class="dict-status-msg">Enter a word above to search across ${enabledCount} enabled offline MDict dictionaries, or click <strong>Manage</strong> to choose folders and reorder priority.</div>`;
     return;
   }
 

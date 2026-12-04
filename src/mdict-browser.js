@@ -1439,7 +1439,7 @@
         const inp = document.createElement("input");
         inp.type = "file";
         inp.multiple = true;
-        if (mode === "folder" && "webkitdirectory" in inp) {
+        if (mode !== "files" && "webkitdirectory" in inp) {
           inp.webkitdirectory = true;
         } else {
           inp.accept = ".mdx,.mdd,.css,.png,.jpg,.jpeg";
