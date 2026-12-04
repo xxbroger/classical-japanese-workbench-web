@@ -1,29 +1,35 @@
 # Classical Japanese Workbench — Standalone Web Edition (`.html`)
 
-A cross-platform, browser-based philological studio for reading, parsing, annotating, and translating premodern Japanese and Kanbun texts (*setsuwa*, *nikki*, *monogatari*, *waka*, *kambun* prefaces, *engi*, etc.) on **macOS, Windows, and Linux**.
+A cross-platform, browser-based philological studio for reading, parsing, annotating, and translating premodern Japanese and Kanbun texts (*setsuwa*, *nikki*, *monogatari*, *waka*, *kanbun* prefaces, *engi*, etc.) on **macOS, Windows, and Linux**.
 
-## Quick Start for Users (Zero Install)
+> **New here or non-technical?** Start with the plain-language **[User Guide (`USER_GUIDE.md`)](USER_GUIDE.md)**—it explains everything you need to open the app, read and annotate texts, and share your work, with zero coding jargon.
 
-1. Download **`Classical-Japanese-Workbench.html`** from the latest **GitHub Release** (or open `dist/Classical-Japanese-Workbench.html`).
-2. Double-click `Classical-Japanese-Workbench.html` to open it in any modern desktop browser (**Chrome** or **Edge** recommended for one-click folder permissions and live `.json` file sync; **Safari** and **Firefox** also supported).
-3. All texts, highlights, footnotes, comments, and UI preferences are saved **locally in your browser (`IndexedDB`)** on your own machine—nothing is uploaded to any third-party server unless you invoke an AI provider with your own API key.
+## Quick Start (Zero Install)
+
+1. Save **`Classical-Japanese-Workbench.html`** (from `dist/Classical-Japanese-Workbench.html` or the latest GitHub Release) to your computer.
+2. **Double-click** `Classical-Japanese-Workbench.html` to open it in any modern desktop browser (**Chrome** or **Edge** recommended for one-click dictionary folders and automatic `.json` backup sync; **Safari** and **Firefox** also supported).
+3. All texts, highlights, footnotes, comments, and preferences are saved **locally in your browser** on your own machine—nothing is uploaded to any third-party server unless you choose to use the optional AI panel.
 
 ## Feature Highlights
 
 - **Vertical (*Tategaki*) & Horizontal Reading Stage**:
-  - Full Kanbun *kunten* rendering (`^レ`, `^一`, `^二`, `^上`, `^下`, `^一レ` for *kaeriten*; `_ズ`, `_テ`, `_ナリ` for *okurigana*), show/hide *kunten* (*hakubun* toggle), and furigana display modes (`All` / `Hover` / `Off`).
-  - Three-layer aligned pipeline: **原文** → optional **書き下し** → **English Translation**, with interactive sentence-to-paragraph span mapping, `[[訓1|訓2]]` alternative kun-reading selectors, and `{{本文|校異}}` witness apparatus popovers.
+  - Three-layer aligned pipeline: **原文** → optional **書き下し** → **English Translation**, with a side-by-side companion sentence editor and interactive sentence-to-paragraph highlighting.
+  - Full philological inline markup with one-click editor toolbar buttons:
+    - **Furigana** (`+振仮名`): `漢字（ふりがな）` (strict kana-only detection keeps regular non-furigana parentheses like `（延暦六年）` untouched) with `All` / `Hover` / `Off` display modes.
+    - **Kanbun Kunten**: `^レ`, `^一`, `^二`, `^上`, `^下`, `^一レ` for *kaeriten*; `_ズ`, `_テ`, `_ナリ` for *okurigana*, plus a show/hide *kunten* (*hakubun*) toggle.
+    - **Inline Split Notes (`割注`)** (`+割注`): `((［考］恐有|脱字))` or `((考恐有脱字))` with automatic or explicit column breaks and boxed sigla (`［考］`, `［校］`, `［注］`).
+    - **Alternative Readings (`+訓読`)** (`[[訓1|訓2]]`) & **Witness Variants (`+校異`)** (`{{本文|校異}}`) with interactive click popovers.
   - Kyūjitai / Shinjitai folding search (`⌘F` / `Ctrl+F`) across the current text or the entire nested Library folder tree.
 - **In-Browser Offline MDict (`.mdx` / `.mdd`) Dictionaries**:
-  - Open **Dict** (`⌥⌘D` / `Ctrl+Alt+D`) → **Manage** and click **+ Add Dictionary Folder…** (or **+ Add .mdx / .mdd Files…**) to load your local `.mdx` / `.mdd` / `.css` dictionaries strictly read-only.
-  - Select any word in the text and press `⌘D` / `Ctrl+D` (or `Alt+D`) for the 8-edge resizable Quick-Look popover with draggable multi-entry splitters, kyūjitai/historical-kana fallback (`Matched via「…」`), and one-click `+ Add to Note`.
-- **Multi-Provider AI Scholar & Client-Side PDF Extraction**:
-  - Bring Your Own Key (BYOK) support for **Google Gemini**, **Anthropic Claude**, **OpenAI**, **OpenRouter**, **DeepSeek**, **xAI Grok**, and local **Ollama / OpenAI-compatible** endpoints (`⌘,` / `Ctrl+,` → Settings).
-  - Client-side PDF page rendering & CJK text extraction (`⇧⌘P` / `Ctrl+Shift+P`) powered by `pdf.js` + Vision AI to transcribe vertical editions and automatically pin headnotes/footnotes (`頭注` / `脚注` / `補注`) onto matching words in your text.
-  - Before/after AI edit confirmation preview + one-click **Undo All Changes in Run** checkpoint rollback.
-- **Word (`.docx`), Lossless Markdown (`.md`), & Local `.json` File Sync**:
-  - Pure-JS Word `.docx` generator (`⇧⌘E` / `Ctrl+Shift+E`) with vertical (`縦書き`) or horizontal (`横書き`) layout options per Japanese layer and sequential native Word footnotes.
-  - Lossless `.md` sharing (`⇧⌘M` / `Ctrl+Shift+M`), full/merge `.json` backups (`⌘S` / `Ctrl+S`, `⌘O` / `Ctrl+O`), rolling IndexedDB safety snapshots (`⇧⌘D` / `Ctrl+Shift+D`), and optional live `.json` file auto-sync to OneDrive / iCloud Drive / Dropbox on Chromium browsers.
+  - Open **Dict** (`⌥⌘D` / `Ctrl+Alt+D`) → **Manage** and click **+ Add Dictionary Folder…** (or **+ Add `.mdx` / `.mdd` Files…**) to load local `.mdx` / `.mdd` / `.css` dictionaries read-only.
+  - Select any word in the text and press `⌘D` / `Ctrl+D` (or `Alt+D`) for the resizable Quick-Look popover with kyūjitai/historical-kana fallback (`Matched via「…」`) and one-click `+ Add to Note`.
+- **Easy Importing, Word (`.docx`) Export & Safe Backups**:
+  - Import individual shared `.md` texts directly via **`+ Text` → `Import .md File…`** or by dragging and dropping `.md` / `.json` files onto the window.
+  - Pure-JS Word `.docx` export (`⇧⌘E` / `Ctrl+Shift+E`) with vertical (`縦書き`) or horizontal (`横書き`) layout options per Japanese layer, sequential native Word footnotes, and native double-column `割注`.
+  - Lossless `.md` sharing (`⇧⌘M` / `Ctrl+Shift+M`), full `.json` backups (`⌘S` / `Ctrl+S`), and safe **Merge & Keep Existing** vs. **Replace Entire Library** backup import (`⌘O` / `Ctrl+O`) with automatic pre-import safety snapshots (`⇧⌘D` / `Ctrl+Shift+D`) and optional live `.json` file auto-sync on Chrome/Edge.
+- **Optional AI Scholar & PDF Transcription**:
+  - Bring Your Own Key (BYOK) support for **Google Gemini**, **Anthropic Claude**, **OpenAI**, **OpenRouter**, **DeepSeek**, **xAI Grok**, local **Ollama / OpenAI-compatible** endpoints, or the optional **Local CLI Bridge** (`start-cli-bridge.command` for `agy`, `claude`, or `codex`) in Settings (`⌘,` / `Ctrl+,`).
+  - Client-side PDF page rendering & CJK text extraction (`⇧⌘P` / `Ctrl+Shift+P`) powered by `pdf.js` + Vision AI to transcribe vertical editions and pin headnotes/footnotes (`頭注` / `脚注` / `補注`) onto matching words.
 
 ## Keyboard Shortcuts (macOS / Windows & Linux)
 
@@ -49,6 +55,8 @@ A cross-platform, browser-based philological studio for reading, parsing, annota
 
 ```text
 Classical Japanese Workbench Web App/
+├── USER_GUIDE.md                           # Plain-language guide for non-technical scholars
+├── README.md                               # Project overview & developer documentation
 ├── dist/
 │   └── Classical-Japanese-Workbench.html   # Single-file standalone app for end users
 ├── src/                                    # Modular source files for clean Git diffs
@@ -62,7 +70,9 @@ Classical Japanese Workbench Web App/
 │   ├── ai-agent.js
 │   └── app.js
 ├── scripts/
-│   └── build_web.py                        # Syncs from Mac WebUI (optional) & builds dist/ HTML
+│   ├── build_web.py                        # Syncs from Mac WebUI (optional) & builds dist/ HTML
+│   └── local_cli_bridge.py                 # Optional localhost:8787 bridge for agy/claude/codex
+├── start-cli-bridge.command                # macOS double-click launcher for Local CLI Bridge
 ├── .github/workflows/
 │   └── release.yml                         # Auto-builds & attaches .html to GitHub Releases
 └── build.sh
