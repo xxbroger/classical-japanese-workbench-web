@@ -3082,6 +3082,17 @@ function buildAiSettingsSectionHtml() {
         </div>
         <input type="checkbox" ${aiState.autoAllowEdits ? "checked" : ""} onchange="setAutoAllowAiEdits(this.checked)">
       </div>
+      <div class="settings-card-row" style="flex-direction:column;align-items:stretch;gap:6px;background:var(--paper-soft, rgba(0,0,0,0.025));">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>Local CLI Bridge (Antigravity · Claude Code · Codex)</strong>
+          <span class="ai-key-pill ${aiState.cliBridgeConnected ? "is-ok" : ""}">${aiState.cliBridgeConnected ? "Bridge Connected" : "Bridge Offline"}</span>
+        </div>
+        <div class="settings-card-sub">Run <code>python3 scripts/local_cli_bridge.py</code> (or double-click <code>start-cli-bridge.command</code>) to connect your local CLIs without API keys.</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input type="text" id="ai_cli_bridge_url_inp" value="${escapeHtml(aiState.cliBridgeURL || "http://localhost:8787")}" placeholder="http://localhost:8787" style="flex:1;padding:5px 8px;font-size:12px;border:1px solid var(--border-strong);border-radius:6px;">
+          <button type="button" class="btn btn-sm" onclick="refreshLocalCliBridgeStatus()">Test Bridge</button>
+        </div>
+      </div>
       ${provRows || `<div class="settings-card-row"><span style="color:var(--ink-muted);">Loading AI providers…</span></div>`}
     </div>
   `;

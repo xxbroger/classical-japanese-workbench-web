@@ -911,8 +911,8 @@ async function clearAiProviderKeyFromSettings(providerId) {""",
           <button type="button" class="btn btn-sm" onclick="refreshLocalCliBridgeStatus()">Test Bridge</button>
         </div>
       </div>
-      ${provRows}"""
-        out = out.replace("      ${provRows}", bridge_banner, 1)
+      ${provRows ||"""
+        out = out.replace("      ${provRows ||", bridge_banner, 1)
     return out
 
 
