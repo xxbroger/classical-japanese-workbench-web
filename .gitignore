@@ -1,0 +1,13 @@
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
+
+# Local dictionaries or personal backups if accidentally copied here
+*.mdx
+*.mdd
+*_backup_*.json
+workbench_state*.json
