@@ -27,6 +27,12 @@ A cross-platform, browser-based philological studio for reading, parsing, annota
   - Import individual shared `.md` texts directly via **`+ Text` → `Import .md File…`** or by dragging and dropping `.md` / `.json` files onto the window.
   - Pure-JS Word `.docx` export (`⇧⌘E` / `Ctrl+Shift+E`) with vertical (`縦書き`) or horizontal (`横書き`) layout options per Japanese layer, sequential native Word footnotes, and native double-column `割注`.
   - Lossless `.md` sharing (`⇧⌘M` / `Ctrl+Shift+M`), full `.json` backups (`⌘S` / `Ctrl+S`), and safe **Merge & Keep Existing** vs. **Replace Entire Library** backup import (`⌘O` / `Ctrl+O`) with automatic pre-import safety snapshots (`⇧⌘D` / `Ctrl+Shift+D`) and optional live `.json` file auto-sync on Chrome/Edge.
+- **Library Vault (Obsidian-style, Chrome/Edge)**: the whole library can live in a user-chosen folder — `<Library>/<Folder…>/<Text>/text.md` (readable Markdown + embedded lossless JSON) with attachments beside each text, `.workbench/vault.json` for library ids/order and kun selections, `.workbench/trash/` for deleted texts. Incremental saves (only changed texts), folder moves on rename/move, rescan on window focus or ↻ (Finder renames rename texts, loose `.md` files become texts), launch screen for the folder permission, and recovery of edits not yet written when a tab closed. IndexedDB remains a cache. Implemented in `src/vault-browser.js`.
+- **Layered Library Tree**: Libraries → nested Folders → Texts → Attachments, each level collapsible (state remembered), with hover actions, right-click menus, and drag-and-drop across libraries. Stored as `state.libraries` + `doc.libraryId`; `state.folders` is kept as the union of all libraries' folders for backward compatibility.
+- **Attachments Viewer & In-Browser Crop OCR** (ported from the macOS app):
+  - Attach PDFs and manuscript image sets to any text (hover 📎, drag-and-drop onto the viewer or a text in the tree). Files use the same `<Folder>/<Text Title>/` relative paths as the Mac app's `Library Sources/` and are kept out of the `.json` backup. Two storage backends (Settings → Attachment Storage): **browser** (IndexedDB, default) or **a folder on disk** (Chrome/Edge File System Access — real files, move-in migration, re-authorization via "Reconnect Folder", ↻ Scan Folder for files added in Finder). `.zip` backup/restore works with both and unpacks straight into the Mac folder.
+  - Docked viewer with 右開き / 左開き page turning, 見開き spreads, wheel/pinch zoom, rotation, paragraph → page pinning and 連動 Sync. Backups from the Mac app keep their attachment records and show **File needed → Locate…** until the files are supplied.
+  - **🔍 Inspect**: drag a box around a character or short strip and read it with **Custom v3** (`koten-parseq-custom-v3.onnx`) or **NDL Lite** (`parseq-ndl-32x384-tiny-10.onnx`) via onnxruntime-web (WASM, loaded from jsDelivr on first use). `src/parseq-core.js` reproduces `metom/parseq_crop_worker.py` exactly (Pillow 11.3 bicubic resize, orientation rule, greedy decode). Models are loaded once from disk and cached in the browser; **Save Pair** exports a Mac-compatible `training_corrections` .zip. (Metom, pop-out window and full-page NDL OCR remain Mac-only.)
 - **Optional AI Scholar & PDF Transcription**:
   - Bring Your Own Key (BYOK) support for **Google Gemini**, **Anthropic Claude**, **OpenAI**, **OpenRouter**, **DeepSeek**, **xAI Grok**, local **Ollama / OpenAI-compatible** endpoints, or the optional **Local CLI Bridge** (`start-cli-bridge.command` for `agy`, `claude`, or `codex`) in Settings (`⌘,` / `Ctrl+,`).
   - Client-side PDF page rendering & CJK text extraction (`⇧⌘P` / `Ctrl+Shift+P`) powered by `pdf.js` + Vision AI to transcribe vertical editions and pin headnotes/footnotes (`頭注` / `脚注` / `補注`) onto matching words.
@@ -43,6 +49,8 @@ A cross-platform, browser-based philological studio for reading, parsing, annota
 | Show / hide Library sidebar | `⌃⌘S` | `Ctrl+Alt+S` |
 | Enable / hide 書き下し layer | `⇧⌘K` | `Ctrl+Shift+K` |
 | Switch 原文 / 書き下し / English | `⌥1` / `⌥2` / `⌥3` | `Alt+1` / `Alt+2` / `Alt+3` |
+| Show / hide Attachments viewer | `⌥4` | `Alt+4` |
+| Attach / manage attachments | `⌥⌘O` | `Ctrl+Alt+O` |
 | Extract text from PDF with AI | `⇧⌘P` | `Ctrl+Shift+P` |
 | Export Word (`.docx`) | `⇧⌘E` | `Ctrl+Shift+E` |
 | Export lossless Markdown (`.md`) | `⇧⌘M` | `Ctrl+Shift+M` |
@@ -64,10 +72,15 @@ Classical Japanese Workbench Web App/
 │   ├── styles.css
 │   ├── mdict-browser.js                    # Pure-JS MDict v1.2/v2.0 (.mdx/.mdd) engine
 │   ├── browser-bridge.js                   # Browser storage, AI fetch, PDF.js & shortcuts shim
+│   ├── ndlmoji-charset.js                  # NDLmoji charset (7,141 chars) for PARSeq decoding
+│   ├── parseq-core.js                      # Pure-JS PARSeq crop recognizer (parity with parseq_crop_worker.py)
+│   ├── attachments-browser.js              # IndexedDB attachments, page rendering, crop OCR & Save Pair bridge
+│   ├── vault-browser.js                    # Library vault: folder-backed library (one text.md per text)
 │   ├── seed-corpus.js
 │   ├── export.js
 │   ├── dictionary.js
 │   ├── ai-agent.js
+│   ├── sources.js                          # Attachments library & viewer (browser port of Mac sources.js)
 │   └── app.js
 ├── scripts/
 │   ├── build_web.py                        # Syncs from Mac WebUI (optional) & builds dist/ HTML
@@ -87,6 +100,8 @@ Classical Japanese Workbench Web App/
 # Pull latest UI updates from Classical-Japanese-Workbench-Mac/Resources/WebUI/ and rebuild:
 ./build.sh --sync-from-mac
 ```
+
+> ⚠️ `--sync-from-mac` overwrites `src/app.js`, `ai-agent.js`, `index.html`, etc. with the Mac copies (plus regex patches). The web edition now carries browser-only changes in those files (the `｜` ruby marker, attachment UI wiring, the PDF-extraction "attach & link pages" option). `sources.js`, `attachments-browser.js`, `parseq-core.js` and `ndlmoji-charset.js` are browser-specific and are **not** synced. Review `git diff` after any sync.
 
 ## Private GitHub Distribution & Selected Access Setup
 

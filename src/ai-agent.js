@@ -1644,6 +1644,8 @@ window.onPdfOptionChanged = function(reRender) {
   if (destSel) aiState.pdfOpts.destTarget = destSel.value;
   if (layerSel) aiState.pdfOpts.destLayer = layerSel.value;
   if (promptTa) aiState.pdfOpts.customPrompt = promptTa.value;
+  const attachChk = document.getElementById("pdfOptAttachSource");
+  if (attachChk) aiState.pdfOpts.attachSource = Boolean(attachChk.checked);
   if (typeof saveUiPreferences === "function") saveUiPreferences();
   if (reRender) renderPdfExtractModalBody();
 };
@@ -1851,7 +1853,7 @@ Strip running page headers, page numbers, and modern line numbers while keeping 
       if (parsed && Array.isArray(parsed.paragraphs)) {
         parsed.paragraphs.forEach(p => {
           if (typeof p === "string") {
-            if (p.trim()) combinedParagraphs.push({ primaryText: p.trim(), notes: [] });
+            if (p.trim()) combinedParagraphs.push({ primaryText: p.trim(), notes: [], sourcePage: pageNum });
             return;
           }
           const pObj = p && typeof p === "object" ? p : {};
@@ -1860,7 +1862,7 @@ Strip running page headers, page numbers, and modern line numbers while keeping 
             .find(Boolean) || "";
           const notes = Array.isArray(pObj.notes) ? pObj.notes : [];
           if (fallbackText || notes.length > 0) {
-            combinedParagraphs.push({ ...pObj, primaryText: fallbackText, notes });
+            combinedParagraphs.push({ ...pObj, primaryText: fallbackText, notes, sourcePage: pageNum });
           }
         });
       }
@@ -2170,7 +2172,8 @@ window.applyPdfExtractedDraft = async function() {
     const orig = (draft.paragraphs && draft.paragraphs[idx]) || {};
     return {
       text: pTxt,
-      notes: Array.isArray(orig.notes) ? orig.notes : []
+      notes: Array.isArray(orig.notes) ? orig.notes : [],
+      sourcePage: orig.sourcePage || null
     };
   });
 
@@ -2205,6 +2208,7 @@ window.applyPdfExtractedDraft = async function() {
         doc.paragraphs = doc.paragraphs.filter(p => !isBlankPlaceholderParagraph(p));
       }
 
+      const linkedParaItems = [];
       if (destLayer === "primary") {
         paras.forEach((p, idx) => {
           const newP = normalizeParagraphSchema({
@@ -2217,6 +2221,7 @@ window.applyPdfExtractedDraft = async function() {
           });
           if (p.notes && p.notes.length) attachExtractedPdfNotesToParagraph(newP, p.notes, "primary");
           doc.paragraphs.push(newP);
+          linkedParaItems.push({ para: newP, sourcePage: p.sourcePage });
         });
       } else if (destLayer === "kakikudashi") {
         doc.hasKakikudashi = true;
@@ -2240,6 +2245,7 @@ window.applyPdfExtractedDraft = async function() {
             doc.paragraphs.push(targetP);
           }
           if (p.notes && p.notes.length) attachExtractedPdfNotesToParagraph(targetP, p.notes, "kakikudashi");
+          linkedParaItems.push({ para: targetP, sourcePage: p.sourcePage });
         });
       } else if (destLayer === "english") {
         let fillIdx = doc.paragraphs.findIndex(p => !String(p.englishText || "").trim());
@@ -2262,7 +2268,12 @@ window.applyPdfExtractedDraft = async function() {
             doc.paragraphs.push(targetP);
           }
           if (p.notes && p.notes.length) attachExtractedPdfNotesToParagraph(targetP, p.notes, "english");
+          linkedParaItems.push({ para: targetP, sourcePage: p.sourcePage });
         });
+      }
+
+      if (aiState.pdfOpts.attachSource !== false && aiState.pdfInfo && typeof autoAttachExtractedSourceToDoc === "function") {
+        await autoAttachExtractedSourceToDoc(doc, aiState.pdfInfo, linkedParaItems);
       }
 
       aiState.runCheckpoints[runId].edits.push({
@@ -2283,7 +2294,7 @@ window.applyPdfExtractedDraft = async function() {
       renderNotesRail();
     } else {
       const destFolder = destTarget.startsWith("new:") ? destTarget.slice(4) : "";
-      await executeAgentToolCall({
+      const createRes = await executeAgentToolCall({
         tool: "create_document",
         args: {
           title: (titleInp && titleInp.value.trim()) || draft.title || (aiState.pdfInfo && aiState.pdfInfo.title) || "Imported PDF Text",
@@ -2294,6 +2305,17 @@ window.applyPdfExtractedDraft = async function() {
           paragraphs: paras.map(p => ({ primaryText: p.text, kakikudashiText: "", englishText: "", notes: p.notes }))
         }
       }, runId);
+      if (createRes && createRes.ok && createRes.data && createRes.data.docId) {
+        const createdDoc = (state.corpus || []).find(d => d.id === createRes.data.docId);
+        if (createdDoc && aiState.pdfOpts.attachSource !== false && aiState.pdfInfo && typeof autoAttachExtractedSourceToDoc === "function") {
+          const createdItems = (createdDoc.paragraphs || []).map((cp, idx) => ({
+            para: cp,
+            sourcePage: paras[idx] ? paras[idx].sourcePage : null
+          }));
+          await autoAttachExtractedSourceToDoc(createdDoc, aiState.pdfInfo, createdItems);
+          renderPrimaryStage();
+        }
+      }
       if (totalNotes > 0) {
         setNotesRailTab("notes");
         renderNotesRail();
@@ -2440,6 +2462,12 @@ function renderPdfExtractModalBody(statusMsg) {
             </select>
           </label>
         ` : ""}
+      </div>
+      <div style="margin-top:6px;">
+        <label class="pdf-opt-chk" title="Stores a copy of this PDF as an attachment of the text (in this browser) and links each extracted paragraph to its source page">
+          <input type="checkbox" id="pdfOptAttachSource" ${opts.attachSource !== false ? "checked" : ""} onchange="onPdfOptionChanged()" ${aiState.pdfExtracting ? "disabled" : ""}>
+          <span>Attach this PDF to the text &amp; link paragraphs to their pages</span>
+        </label>
       </div>
 
       <div class="pdf-custom-prompt-wrap">

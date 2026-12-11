@@ -1610,10 +1610,15 @@ def build_single_file_html(output_path: Path = OUTPUT_HTML, share_sample_path: P
         "styles.css",
         "mdict-browser.js",
         "browser-bridge.js",
+        "ndlmoji-charset.js",
+        "parseq-core.js",
+        "attachments-browser.js",
+        "vault-browser.js",
         "seed-corpus.js",
         "export.js",
         "dictionary.js",
         "ai-agent.js",
+        "sources.js",
         "app.js",
     ]
     for name in required_files:
@@ -1636,10 +1641,15 @@ def build_single_file_html(output_path: Path = OUTPUT_HTML, share_sample_path: P
     js_order = [
         "mdict-browser.js",
         "browser-bridge.js",
+        "ndlmoji-charset.js",
+        "parseq-core.js",
+        "attachments-browser.js",
+        "vault-browser.js",
         "seed-corpus.js",
         "export.js",
         "dictionary.js",
         "ai-agent.js",
+        "sources.js",
         "app.js",
     ]
     for js_name in js_order:
@@ -1658,6 +1668,15 @@ def build_single_file_html(output_path: Path = OUTPUT_HTML, share_sample_path: P
                     .replace('const LS_STATE_KEY = "cj_workbench_mac_local_v1";', 'const LS_STATE_KEY = "cj_workbench_share_local_v1";', 1)
                     .replace('const LS_PREFS_KEY = "cj_workbench_mac_prefs_v1";', 'const LS_PREFS_KEY = "cj_workbench_share_prefs_v1";', 1)
                 )
+            elif js_name == "attachments-browser.js":
+                # Share build keeps its attachment files separate from the main web app's
+                raw_js = raw_js.replace(
+                    'const ATTACH_DB_NAME = "CJW_Web_Attachments_DB_v1";',
+                    'const ATTACH_DB_NAME = "CJW_Web_Share_Attachments_DB_v1";',
+                    1,
+                )
+                if "CJW_Web_Share_Attachments_DB_v1" not in raw_js:
+                    raise RuntimeError("Could not isolate Share attachments DB name in attachments-browser.js")
             elif js_name == "app.js":
                 sample_payload = json.loads(share_sample_path.read_text(encoding="utf-8"))
                 sample_doc = sample_payload.get("doc") if isinstance(sample_payload, dict) and isinstance(sample_payload.get("doc"), dict) else sample_payload

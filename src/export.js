@@ -1075,6 +1075,8 @@ window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {
   if (cleanTargetFolder && !normalized.folder) {
     normalized.folder = cleanTargetFolder;
   }
+  // A shared .md lands in the library you are currently working in
+  if (typeof getContextLibraryId === "function") normalized.libraryId = getContextLibraryId();
   if (!normalized.id) {
     normalized.id = "doc_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
   }
@@ -1096,7 +1098,9 @@ window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {
     state.corpus.push(normalized);
   }
 
-  if (normalized.folder && Array.isArray(state.folders) && !state.folders.includes(normalized.folder)) {
+  if (normalized.folder && typeof ensureLibraryFolderRecorded === "function") {
+    ensureLibraryFolderRecorded(normalized.folder, normalized.libraryId);
+  } else if (normalized.folder && Array.isArray(state.folders) && !state.folders.includes(normalized.folder)) {
     state.folders.push(normalized.folder);
   }
   if (importedKun) {
@@ -1212,7 +1216,7 @@ window.applyImportedJsonString = async function(rawJsonStr) {
         const i = state.corpus.findIndex(d => d.id === newDoc.id);
         if (i >= 0) state.corpus[i] = newDoc;
         else state.corpus.push(newDoc);
-        if (newDoc.folder) ensureLibraryFolderRecorded(newDoc.folder);
+        if (newDoc.folder) ensureLibraryFolderRecorded(newDoc.folder, newDoc.libraryId);
       });
       state.corpus.sort((a, b) => (a.orderIndex || 99) - (b.orderIndex || 99));
       activeDocId = normalizedList[0] ? normalizedList[0].id : activeDocId;
@@ -1240,6 +1244,20 @@ window.applyImportedJsonString = async function(rawJsonStr) {
 
       if (choice.mode === "merge") {
         pushUndoSnapshot("Merge JSON backup", "");
+        // Bring in the backup's Libraries (same id = same library; folders are unioned)
+        if (typeof ensureLibrariesSchema === "function") ensureLibrariesSchema();
+        if (Array.isArray(parsed.libraries) && Array.isArray(state.libraries)) {
+          parsed.libraries.forEach(inLib => {
+            if (!inLib || !inLib.id) return;
+            const inFolders = (Array.isArray(inLib.folders) ? inLib.folders : []).map(normalizeFolderPath).filter(Boolean);
+            const existing = state.libraries.find(l => l.id === inLib.id);
+            if (existing) {
+              inFolders.forEach(f => { if (!existing.folders.includes(f)) existing.folders.push(f); });
+            } else {
+              state.libraries.push({ id: String(inLib.id), name: String(inLib.name || "Imported Library"), folders: inFolders });
+            }
+          });
+        }
         let added = 0;
         let replaced = 0;
         let duplicated = 0;
@@ -1266,7 +1284,7 @@ window.applyImportedJsonString = async function(rawJsonStr) {
           }
           if (!firstImportedId) firstImportedId = docCopy.id;
           if (docCopy.folder && typeof ensureLibraryFolderRecorded === "function") {
-            ensureLibraryFolderRecorded(docCopy.folder);
+            ensureLibraryFolderRecorded(docCopy.folder, docCopy.libraryId);
           }
         });
 
@@ -1297,8 +1315,10 @@ window.applyImportedJsonString = async function(rawJsonStr) {
         state = {
           corpus: incomingDocs,
           kunSelections: parsed.kunSelections || {},
-          folders: Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolderPath).filter(Boolean) : []
+          folders: Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolderPath).filter(Boolean) : [],
+          ...(Array.isArray(parsed.libraries) ? { libraries: parsed.libraries } : {})
         };
+        if (typeof ensureLibrariesSchema === "function") ensureLibrariesSchema();
         activeDocId = state.corpus[0].id;
         activeSelection = null;
         stageView = "primary";

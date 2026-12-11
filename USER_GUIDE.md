@@ -45,6 +45,28 @@ You can bring texts into your library in three easy ways:
 2. **Open a `.md` text someone sent you:** Click **`+ Text`** → **`Import .md File…`** and choose the file.
 3. **Drag and drop:** Simply drag any `.md` text file or `.json` backup file from your computer and drop it anywhere onto the app window.
 
+**Keeping your library in a folder (a "vault", like Obsidian).** In Chrome or Edge, open **Settings → Library Vault → Open or Create Vault…** and choose a folder (an empty one to create a new vault from your current library — e.g. inside iCloud Drive or Dropbox — or an existing vault to open it). From then on everything lives there as ordinary files:
+
+```
+My Vault/
+  My Library/                 ← each Library is a folder
+    日本霊異記/                ← folders (can be nested)
+      上巻 序/                 ← each text is a folder…
+        text.md               ← …with the text (readable Markdown; full data embedded)
+        Edition Scan.pdf      ← …and its attachments beside it
+```
+
+- Your edits are saved into the vault as you work. Renaming or moving a text renames or moves its folder (attachments included). Deleted texts go to the hidden `.workbench/trash` folder, never straight to oblivion.
+- **Changes made outside the app** (in Finder, by a sync service, or on another computer) are picked up when you switch back to the app, or with **↻** next to the vault name. Renaming a text's folder in Finder renames the text; dropping a `.md` file into a folder adds it as a new text. (Edit the text itself inside the app — the readable part of `text.md` is a view; the app reads the embedded data.)
+- When you open the app in a new session, it shows **Open your library vault** — click **Open Vault** and choose **Allow** (or **Allow on every visit** so it won't ask again).
+- **Stop Using Vault…** returns to keeping the library in the browser (nothing in the folder is deleted). Safari and Firefox can't use vaults; they keep the library in the browser.
+
+**Organizing the sidebar.** The left panel is a file tree with four layers: **Libraries → Folders (can be nested) → Texts → Attachments**. Click the small arrow (or the row) to expand or collapse any layer; the app remembers what you left open.
+
+- **New Library:** click **＋** next to *Libraries* at the top of the panel. **New folder / text:** use **Folder** and **Text** at the bottom, or hover a library or folder and click **＋**.
+- **Hover any row** for quick buttons (📎 attach files to a text, **⋯** for more), or **right-click** it for the full menu (rename, move up/down, expand/collapse all, delete…).
+- **Drag to reorganize:** drag texts or folders onto a folder or library (even into another library), drag libraries to reorder them, and drag attachments to reorder them or move them to another text. Deleting a library or folder never deletes texts — they move up a level.
+
 ---
 
 ## 5. Editing Sentences & Philological Markup
@@ -84,6 +106,27 @@ If you have offline dictionary files in **MDict format (`.mdx` / `.mdd`)** on yo
 
 ---
 
+## 7½. Attaching PDFs & Manuscript Scans, and Reading Single Characters
+
+You can keep the PDF edition or manuscript photos of each text right beside it:
+
+1. Click **Attachments** in the top toolbar (or press **`⌥4`** / **`Alt+4`**), then **`+Attachment`** — or simply **drag PDF or image files** onto the viewer or onto a text in the Library sidebar.
+2. Turn pages with **◀ ▶** (Japanese **右開き** or Western **左開き**), show a two-page spread with **見開き**, zoom with the scroll wheel or trackpad, and rotate with **⟳**.
+3. **Pin a paragraph to a page** with **📌 Pin** (or the page box in the sentence editor). With **連動 Sync** on, clicking a pinned paragraph jumps the viewer to its page.
+4. **Read a hard character:** click **🔍 Inspect**, then drag a box around one character or a short column. The app reads it with **Custom v3** or **NDL Lite** — the first time, it asks you to choose the model file(s) (`koten-parseq-custom-v3.onnx`, `parseq-ndl-32x384-tiny-10.onnx`); they are remembered afterwards. Click **Insert** to put the reading into the open sentence editor, or **辞書** to look it up.
+5. **Save Pair** stores the crop with your corrected reading. Export them any time under **Settings → Attachments & Crop OCR → Export Pairs (.zip)** for model training.
+
+**Where are the files kept?** Nothing is ever uploaded. You choose between two places under **Settings → Attachments & Crop OCR → Attachment Storage**:
+
+- **This browser** (default, every browser): files live inside the browser's private storage on this computer. They are **not** in the `.json` backup, so use **`Export ▾` → `Back Up All Attachments (.zip)…`** now and then.
+- **A folder on your computer** (Chrome / Edge — recommended for large libraries): click **Use a Folder…** and pick a folder (for example one in iCloud Drive or Dropbox). Your attachments are moved into it and saved as ordinary files in `Folder / Text Title /` sub-folders, so you can open, back up, or sync them like any other files. You can also drop PDFs (or a folder of page images) into a text's folder in Finder / Explorer and click **↻ Scan Folder** in *Manage Attachments*. Tip: choosing the Mac app's **Library Sources** folder lets both apps share the same files.
+  - For privacy, Chrome asks again for permission to use the folder in a new session: click **Reconnect Folder** (in the sidebar or viewer) and choose **Allow** — or **Allow on every visit** if offered.
+  - **Use Browser Storage…** switches back (files are copied into the browser; the folder is left as is).
+
+If you import a backup that came from the Mac app, its attachments show **"File needed"** until you click **Locate PDF / Image Files…**, restore a .zip, or point the app at the Mac's *Library Sources* folder.
+
+---
+
 ## 8. Exporting to Word, Sharing Texts & Saving Backups
 
 All export and backup tools are under the **`Export ▾`** menu in the top toolbar:
@@ -109,6 +152,8 @@ All export and backup tools are under the **`Export ▾`** menu in the top toolb
 | Show / hide Notes & Comments | `⌥⌘N` | `Ctrl+Alt+N` |
 | Show / hide Library sidebar | `⌃⌘S` | `Ctrl+Alt+S` |
 | Show / hide `書き下し` layer | `⇧⌘K` | `Ctrl+Shift+K` |
+| Show / hide Attachments viewer | `⌥4` | `Alt+4` |
+| Attach / manage attachments | `⌥⌘O` | `Ctrl+Alt+O` |
 | Export to Microsoft Word (`.docx`) | `⇧⌘E` | `Ctrl+Shift+E` |
 | Export single text (`.md`) | `⇧⌘M` | `Ctrl+Shift+M` |
 | Save full backup (`.json`) | `⌘S` | `Ctrl+S` |

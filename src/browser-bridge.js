@@ -1300,6 +1300,9 @@
 
   async function openPdfDocumentFromBytes(u8, filename) {
     const pdfjsLib = await ensurePdfJsLoaded();
+    // Keep a copy of the original bytes (pdf.js may transfer/detach `u8`) so the PDF can be
+    // stored as an attachment after AI extraction ("Attach this PDF to the text").
+    const keepBlob = new Blob([u8], { type: "application/pdf" });
     const baseParams = {
       data: u8,
       cMapUrl: PDFJS_CMAP_URL,
@@ -1330,7 +1333,7 @@
     } catch (_) {}
 
     const virtualPath = `browser-pdf://${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}/${filename}`;
-    pdfDocRegistry.set(virtualPath, { doc: pdfDoc, filename });
+    pdfDocRegistry.set(virtualPath, { doc: pdfDoc, filename, blob: keepBlob });
     // Keep registry bounded so large PDFs don't accumulate in RAM
     if (pdfDocRegistry.size > 4) {
       const oldestKey = pdfDocRegistry.keys().next().value;
@@ -1460,6 +1463,16 @@
         if (navigator.storage && typeof navigator.storage.persist === "function") {
           navigator.storage.persist().catch(() => {});
         }
+        // Library vault (folder on disk) takes precedence when one is open
+        let vaultBoot = null;
+        if (window.CJWVault) {
+          try { vaultBoot = await window.CJWVault.bootLoad(); } catch (err) { console.warn("Vault boot failed:", err); }
+        }
+        if (vaultBoot) {
+          const prefsJsonV = (await kvGet("prefsJson")) || safeLocalStorageGet(LS_PREFS_KEY) || null;
+          if (vaultBoot.stateJson) await kvSet("stateJson", vaultBoot.stateJson);
+          return { stateJson: vaultBoot.stateJson, stateFileExists: Boolean(vaultBoot.stateJson), prefsJson: prefsJsonV };
+        }
         const linkedText = await initLinkedWorkspaceFile();
         let stateJson = linkedText || (await kvGet("stateJson")) || safeLocalStorageGet(LS_STATE_KEY) || null;
         let prefsJson = (await kvGet("prefsJson")) || safeLocalStorageGet(LS_PREFS_KEY) || null;
@@ -1486,6 +1499,7 @@
           try { localStorage.removeItem(LS_STATE_KEY); } catch (_) {}
         }
         scheduleLinkedFileWrite(json);
+        if (window.CJWVault) window.CJWVault.onStateSaved();
         return { ok: true };
       }
 
@@ -1651,9 +1665,28 @@
         return handleBrowserPdfExtractPages(body);
 
       default:
+        if (window.CJWAttachmentsBridge && window.CJWAttachmentsBridge.handles(action)) {
+          return window.CJWAttachmentsBridge.dispatch(action, body);
+        }
         throw new Error(`Unknown workbench bridge action: ${action}`);
     }
   }
+
+  // Shared helpers for attachments-browser.js (attachments library + in-browser crop OCR)
+  window.__cjwBrowserBridge = {
+    ensurePdfJsLoaded,
+    pdfJsParams: { cMapUrl: PDFJS_CMAP_URL, cMapPacked: true, standardFontDataUrl: PDFJS_FONTS_URL },
+    hasPdfWorker: () => Boolean(pdfWorkerBlobUrl),
+    getRegisteredPdfBlob(virtualPath) {
+      const entry = pdfDocRegistry.get(String(virtualPath || ""));
+      return entry && entry.blob ? { blob: entry.blob, filename: entry.filename } : null;
+    },
+    triggerBlobDownload,
+    loadScriptOnce,
+    formatBytes,
+    kvGet,
+    kvSet
+  };
 
   // Install `window.webkit.messageHandlers.workbench` shim before `app.js` executes
   window.webkit = window.webkit || {};

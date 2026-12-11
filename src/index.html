@@ -55,6 +55,12 @@
         <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.5" width="12.5" height="11" rx="2"/><line x1="8" y1="2.5" x2="8" y2="13.5"/></svg>
         <span>English</span>
       </button>
+
+      <button type="button" class="tb-btn" id="sourceViewerToggleBtn" onclick="toggleSourceViewerPane()" title="Show/Hide Attachments Viewer (⌥4)">
+        <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.6 5.2L6.4 10.4C5.6 11.2 4.3 11.2 3.5 10.4C2.7 9.6 2.7 8.3 3.5 7.5L9.1 1.9C10.3 0.7 12.2 0.7 13.4 1.9C14.6 3.1 14.6 5 13.4 6.2L7.7 11.9C6.1 13.5 3.5 13.5 1.9 11.9"/></svg>
+        <span>Attachments</span>
+        <span class="tb-count-pill" id="sourceViewerCountBadge" style="display:none;"></span>
+      </button>
     </div>
 
     <div class="topbar-center">
@@ -182,6 +188,10 @@
             <span>Import Shared Document (.md)…</span>
           </button>
           <div class="topbar-dropdown-sep"></div>
+          <button type="button" class="topbar-dropdown-item" onclick="closeExportMenu(); openManageSourcesModal();">
+            <span>Attach / Manage Attachments…</span>
+            <span class="dropdown-shortcut">⌥⌘O</span>
+          </button>
           <button type="button" class="topbar-dropdown-item" onclick="closeExportMenu(); openPdfExtractModal();">
             <span>Extract Text from PDF with AI…</span>
             <span class="dropdown-shortcut">⇧⌘P</span>
@@ -196,6 +206,12 @@
             <span class="dropdown-shortcut">⌘O</span>
           </button>
           <div class="topbar-dropdown-sep"></div>
+          <button type="button" class="topbar-dropdown-item" onclick="closeExportMenu(); revealLibrarySourcesRootInFinder();">
+            <span>Back Up All Attachments (.zip)…</span>
+          </button>
+          <button type="button" class="topbar-dropdown-item" onclick="closeExportMenu(); importAttachmentsBackupZip();">
+            <span>Restore Attachments from .zip…</span>
+          </button>
           <button type="button" class="topbar-dropdown-item" onclick="closeExportMenu(); revealDataFolder();">
             <span>Browser Storage &amp; Snapshots…</span>
             <span class="dropdown-shortcut">⇧⌘D</span>
@@ -208,6 +224,14 @@
   </header>
 
   <div class="main-split">
+    <!-- Resizable Attachments Viewer (PDFs & Images) -->
+    <aside class="source-viewer-pane collapsed" id="sourceViewerPane">
+      <div class="source-viewer-head" id="sourceViewerHead"></div>
+      <div class="source-viewer-stage" id="sourceViewerStage"></div>
+      <div class="source-viewer-foot" id="sourceViewerFoot"></div>
+    </aside>
+    <div class="panel-resizer-v hidden" id="sourceViewerResizer" title="Drag to resize Attachments Viewer (double-click to reset)"></div>
+
     <div class="stage-body" id="stageBody">
       <div class="primary-stage">
         <div class="paratext-banner" id="paratextBanner"></div>
@@ -220,8 +244,14 @@
           <div class="cw-title">
             <span id="cwTitleText">Sentence Editor</span>
             <button type="button" class="cw-btn active" onclick="addFootnoteForActiveSentence()" title="Add a numbered footnote to the Editorial Notes panel">+ Note</button>
+            <span class="cw-nav">
+              <button type="button" class="cw-btn" id="cwPrevBtn" onclick="stepCompanionSentence(-1)" title="Previous sentence (⌥⌘↑ · Ctrl+Alt+↑)">‹ Prev</button>
+              <span class="cw-pos" id="cwPosLabel"></span>
+              <button type="button" class="cw-btn" id="cwNextBtn" onclick="stepCompanionSentence(1)" title="Next sentence (⌥⌘↓ · Ctrl+Alt+↓)">Next ›</button>
+            </span>
           </div>
           <div class="cw-controls">
+            <div class="cw-layer-toggles" id="cwLayerToggles" title="Layers shown for this text"></div>
             <button type="button" class="cw-btn" onclick="adjustEditFontSize(-1.5)" title="Decrease editor text size">A−</button>
             <button type="button" class="cw-btn" onclick="adjustEditFontSize(1.5)" title="Increase editor text size">A+</button>
             <button type="button" class="cw-btn active" id="winMode_float" onclick="setWindowMode('float')" title="Floating draggable window">Float</button>
@@ -433,12 +463,28 @@
 <div class="hl-toolbar" id="hlToolbar"></div>
 <div class="note-hover-popup" id="noteHoverPopup" role="tooltip" aria-hidden="true"></div>
 
+<!-- Manage Attachments Modal -->
+<div class="modal-backdrop" id="manageSourcesModal" onclick="if(event.target===this) closeManageSourcesModal();">
+  <div class="modal-card" style="width:min(740px,95vw);max-height:88vh;display:flex;flex-direction:column;">
+    <div class="modal-head">
+      <span id="manageSourcesModalTitle">Attachments</span>
+      <button type="button" class="cw-btn" onclick="closeManageSourcesModal()">✕</button>
+    </div>
+    <div class="modal-body" id="manageSourcesModalBody" style="overflow-y:auto;"></div>
+  </div>
+</div>
+
 <script src="./mdict-browser.js"></script>
 <script src="./browser-bridge.js"></script>
+<script src="./ndlmoji-charset.js"></script>
+<script src="./parseq-core.js"></script>
+<script src="./attachments-browser.js"></script>
+<script src="./vault-browser.js"></script>
 <script src="./seed-corpus.js"></script>
 <script src="./export.js"></script>
 <script src="./dictionary.js"></script>
 <script src="./ai-agent.js"></script>
+<script src="./sources.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
