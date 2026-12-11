@@ -11,3 +11,8 @@ Thumbs.db
 *.mdd
 *_backup_*.json
 workbench_state*.json
+
+# Windows app (desktop/)
+desktop/node_modules/
+desktop/dist/
+desktop/test-output/

@@ -1,0 +1,17 @@
+{
+  "name": "classical-japanese-workbench-desktop",
+  "productName": "Classical Japanese Workbench",
+  "version": "1.1.0",
+  "description": "Classical Japanese Workbench for Windows (Electron shell around the web edition in ../src)",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/smoke.mjs && node tests/editor-window.mjs",
+    "test:editor": "node tests/editor-window.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "playwright": "1.66.0"
+  }
+}

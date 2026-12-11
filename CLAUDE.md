@@ -3,6 +3,12 @@
 Read this first. It hands over the Windows version and summarises decisions made while building the
 Mac app and this web edition, so you don't have to rediscover them.
 
+> **Decision (2026-12-11): only the Mac app and the Windows app are maintained.** The plain-browser
+> edition (the single-file HTML in `dist/`) is no longer a product: don't rebuild it, test it, or keep it
+> working. The browser code in `src/` (`browser-bridge.js`, `*-browser.js`) stays only because the Windows
+> app still uses it for whatever isn't native yet; replace it with native code phase by phase, and remove
+> browser-only features once their Windows replacement exists.
+
 The person you work with is not a software developer. They
 can run commands they're given and send screenshots. Explain choices in plain language, ask before
 anything hard to undo, and tell them exactly what to click or type when something has to happen on
@@ -14,7 +20,7 @@ their side (GitHub settings, installers, secrets).
 
 | What | Where | Notes |
 |---|---|---|
-| **This repo**: web edition, plus the Windows app | private `xxbroger/classical-japanese-workbench-web` (on the Mac: `~/Classical Japanese Workbench Web App/`) | `src/` = the interface. `dist/` = single-file HTML builds. The Windows app goes in `desktop/` (new). |
+| **This repo**: the Windows app (built on the former web edition) | private `xxbroger/classical-japanese-workbench-web` (on the Mac: `~/Classical Japanese Workbench Web App/`) | `src/` = the interface (shared with the Mac). `desktop/` = the Windows app. `dist/` = last browser builds (frozen, not maintained). |
 | **Mac app** (reference, and the other half of every shared change) | private `xxbroger/classical-japanese-workbench` (on the Mac: `~/Classical Japanese Workbench Local/`) | Swift/AppKit around a WKWebView. Its interface lives in `Resources/WebUI/`. Read its `CLAUDE.md` and ` HANDOFF.md` (leading space in the name). |
 | **Public downloads and updates**, shared by Mac and Windows | public `xxbroger/classical-japanese-workbench-releases` | Mac releases are tagged `v1.1.3` etc. **Windows releases must be tagged `windows-v<version>`** (see §6). |
 
@@ -24,12 +30,8 @@ define every native action the interface expects.
 Rules:
 - **Never** run `build.sh --sync-from-mac` or `build_web.py --sync-from-mac`. It points at an old
   OneDrive copy and would overwrite this edition's browser-specific code.
-- Build the web edition with `python scripts/build_web.py` → `dist/Classical-Japanese-Workbench.html`
-  and `dist/Classical-Japanese-Workbench-Share.html` (sample-library build with a separate IndexedDB
-  name). The single-file HTML must keep working in plain Chrome/Edge: the Windows shell is an
-  **addition**, not a replacement.
-- `.github/workflows/release.yml` (already here) builds the HTML on every push. It's harmless; leave it
-  unless it gets in the way.
+- The browser HTML builds (`scripts/build_web.py`, `dist/`) are no longer maintained (see the decision
+  above). The GitHub workflow that built them was removed on 2026-12-11.
 
 ## 2. How the interface talks to its "engine"
 
@@ -144,6 +146,19 @@ Agree the plan with the user before building. Suggested phases, each ending in s
      → Run anyway). Tell the user, and offer to write a one-page guide for colleagues.
 6. **Automatic updates** (§6) and a GitHub Actions build (§7).
 
+**Progress** (update as phases land):
+- Agreed 2026-12-11: no Metom for now (maybe a separate optional download later); x64 only; Windows
+  versions start at 1.1.
+- Phase 1 built (2026-12-11): `desktop/` (see `desktop/README.md`), `src/electron-bridge.js`,
+  `npm test` in `desktop/` (Playwright smoke test). `workbench_state.json` in userData is the main copy:
+  Chromium's IndexedDB can lose the last write when the app quits right after saving.
+- Separate Sentence Editor window (pulled forward from phase 3 at the user's request, 2026-12-11):
+  `desktop/main.js` "Sentence Editor in its own window" mirrors the Mac's `EditorPopoutWindowController`
+  + `handleEditorPopoutAction`; served as `index.html?window=editor`. `app.js` `cwPopoutSupported()` also
+  accepts `window.__CJW_CAN_POPOUT__` (set by electron-bridge.js; same line in the Mac repo). The web
+  `index.html`/`styles.css` gained the Mac's ⧉ Window / Dock Bottom / Dock Left buttons (hidden in browsers).
+  Test: `desktop/tests/editor-window.mjs`.
+
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).
 - The Electron app can be driven with Playwright's `_electron.launch`.
@@ -227,4 +242,3 @@ Mirror the Mac repo's `.github/workflows/test-build.yml` and `release-to-everyon
 - Print, commit or copy the private release key anywhere except the GitHub secret.
 - Change the Mac's asset names, tags or public key.
 - Bundle dictionaries or the Custom v3 model.
-- Break the plain-browser HTML builds.

@@ -5061,6 +5061,7 @@ body.jp-horizontal .para-folio-chip {
 .cw-pos { font: 500 11.5px var(--font-ui); color: var(--ink-faint); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .cw-popout-btn, .cw-dock-back-btn { display: none; }
 body.cw-can-popout .cw-popout-btn { display: inline-flex; }
+body.cw-can-popout #winMode_float { display: none; }
 body.cw-popped-out #companionWindow { display: none !important; }
 
 /* The separate editor window shows only the editor, filling the window */
