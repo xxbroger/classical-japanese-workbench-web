@@ -158,6 +158,10 @@ Agree the plan with the user before building. Suggested phases, each ending in s
   accepts `window.__CJW_CAN_POPOUT__` (set by electron-bridge.js; same line in the Mac repo). The web
   `index.html`/`styles.css` gained the Mac's ⧉ Window / Dock Bottom / Dock Left buttons (hidden in browsers).
   Test: `desktop/tests/editor-window.mjs`.
+- Phase 2 built (2026-12-11): native folders (vault, attachments folder, dictionaries) via handle shims over
+  `desktop/native-fs.js`; AI keys in `safeStorage` (`desktop/ai-keys.js`); built-in CLI agents
+  (`desktop/cli-agents.js`, replaces `local_cli_bridge.py` on Windows). Details in `desktop/README.md`.
+  Not yet: "Show in Explorer" for attachments (web UI still offers .zip download) → phase 3.
 
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).

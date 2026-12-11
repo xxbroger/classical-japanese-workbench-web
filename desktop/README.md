@@ -20,7 +20,7 @@ User data: `%APPDATA%\Classical Japanese Workbench\` (`workbench_state.json`, `p
 `Backups\auto_backup_<day>.json` ×15, plus the browser storage Electron keeps there). The JSON file is the
 main copy; browser storage is the fallback.
 
-## Native so far (phase 1)
+## Native so far
 
 `loadBootData` / `saveState` / `savePrefs` (file + daily backups, flushed before the window closes),
 `backupCorruptState`, `createPreImportBackup`, `exportFile` (Windows Save dialog). Requests from the page to
@@ -28,6 +28,19 @@ other sites (AI providers, Ollama, local CLI bridge) go through the main process
 doesn't apply; the pdf.js / onnxruntime CDNs load directly. Everything else (dictionaries, vault, attachments,
 OCR) is still the browser code.
 
+Phase 2:
+- `native-fs.js` + "Native folders and files" in `electron-bridge.js`: the vault, attachments-folder and
+  dictionary code keep using File System Access handles, but get handles backed by Node `fs` (Windows dialogs,
+  no permission prompts). Only folders/files picked in a dialog are reachable (`folder-access.json`); names
+  Windows forbids and `..` are refused. Handles stored in IndexedDB are revived (`IDBRequest.result` getter).
+  `.mdx`/`.mdd` files are read piece by piece (`NativeLazyFile`); other files are cached while unchanged.
+- `ai-keys.js`: keys encrypted with `safeStorage` in `ai-keys.json`; the page holds `cjwkey-<provider>-<token>`
+  stand-ins, swapped for the real key in `cjw:httpFetch` only for that provider's host (custom: its base URL).
+  Keys found in browser storage are moved over on first start.
+- `cli-agents.js`: port of `scripts/local_cli_bridge.py`. The page's requests to the bridge URL are answered
+  over IPC (nothing listens on a port). `.cmd` launchers go through `cmd.exe` with only fixed, quoted args;
+  prompts go via stdin or a file.
+
 Sentence Editor in its own window (`cwPopout*` actions): a second `BrowserWindow` loading
 `index.html?window=editor`, which never saves; edits go to the main window, as on the Mac.
-Tests: `tests/smoke.mjs`, `tests/editor-window.mjs` (`npm.cmd test` runs both).
+Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents` in `tests/`.

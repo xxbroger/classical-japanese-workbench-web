@@ -13,6 +13,9 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell
 const fs = require("fs");
 const fsp = require("fs/promises");
 const path = require("path");
+const { registerNativeFs } = require("./native-fs");
+const { registerAiKeys, resolveHeaders } = require("./ai-keys");
+const { registerCliAgents, cancelAllCliAgents } = require("./cli-agents");
 
 const APP_NAME = "Classical Japanese Workbench";
 const APP_HOST = "workbench";
@@ -310,7 +313,8 @@ function registerIpc() {
     const ctrl = new AbortController();
     inflight.set(reqId, ctrl);
     try {
-      const init = { method: r.method || "GET", headers: r.headers || {}, signal: ctrl.signal };
+      // AI keys: the page sends stand-ins; the real key is added here, for that provider's server only
+      const init = { method: r.method || "GET", headers: resolveHeaders(url.toString(), r.headers || {}), signal: ctrl.signal };
       if (r.body != null && !/^(GET|HEAD)$/i.test(init.method)) {
         init.body = typeof r.body === "string" ? r.body : Buffer.from(r.body);
       }
@@ -680,12 +684,16 @@ app.whenReady().then(async () => {
   protocol.handle("app", handleAppRequest);
   configureSession();
   registerIpc();
+  registerNativeFs(DATA_DIR);
+  registerAiKeys(DATA_DIR);
+  registerCliAgents();
   registerEditorWindowIpc();
   buildMenu();
   createMainWindow();
 });
 
 app.on("window-all-closed", () => {
+  cancelAllCliAgents();
   try { session.defaultSession.flushStorageData(); } catch (_) {}
   app.quit();
 });

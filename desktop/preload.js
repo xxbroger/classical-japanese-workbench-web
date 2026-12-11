@@ -34,6 +34,15 @@ contextBridge.exposeInMainWorld("cjwNative", {
   httpFetch: (reqId, req) => ipcRenderer.invoke("cjw:httpFetch", String(reqId), req),
   httpAbort: reqId => ipcRenderer.invoke("cjw:httpAbort", String(reqId)),
 
+  // Folders and files the user picked (vault, attachments folder, dictionaries): see native-fs.js
+  fs: (op, args) => ipcRenderer.invoke("cjw:fs", String(op), args || {}),
+
+  // AI keys, encrypted by Windows (see ai-keys.js); the page only holds stand-ins
+  aiKeys: (op, args) => ipcRenderer.invoke("cjw:aiKeys", String(op), args || {}),
+
+  // Built-in local CLI agents (claude, codex, agy): see cli-agents.js
+  cliAgent: req => ipcRenderer.invoke("cjw:cliAgent", req || {}),
+
   // Sentence Editor in its own window: messages between the main window and the editor window
   popout: (action, body) => ipcRenderer.invoke("cjw:popout", String(action), body || {}),
 
