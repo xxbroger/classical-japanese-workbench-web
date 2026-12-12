@@ -221,8 +221,14 @@ which "release to everyone" refreshes (a fixed-name copy in the `windows-latest`
 `README.md` is the public front page (downloads for both platforms, features, basic use, shortcuts), with a
 Japanese twin `README.ja.md` (linked both ways at the top: "English | 日本語"; Japanese paragraphs are not
 hard-wrapped, since GitHub would show the line breaks as spaces). Both are edited directly in that repo; change
-them together. Keep it in step when features or shortcuts change, and tell the Mac repo's session if
-Mac download details change.
+them together. Sections: Download, Installing on Windows / on a Mac, What it does, Basic use, shortcuts, Your
+data, Updates, How to cite, Licence and credits, Problems? (contact = issues on the releases repo, which keeps
+the user anonymous). The Mac install steps must match the Mac's `Resources/Package/READ ME FIRST.txt` (Terminal
+`xattr -dr com.apple.quarantine …`, not "Open Anyway", which can leave the OCR tools blocked). Keep both pages in
+step when features, shortcuts or install steps change. The pages are published straight to the releases repo
+with `gh api -X PUT repos/…/contents/<file>` (no clone needed; pass the current `sha` when replacing).
+The Windows releases (`windows-v…`) are never marked Latest; Latest stays the Mac's, and the README's Mac link
+uses `/releases/latest`.
 
 Licence and credits (2026-12-12): the user stays anonymous: the copyright holder is "the author of Classical
 Japanese Workbench" everywhere (never add a personal name). `src/LICENSE.txt` (free to use; no redistribution,
@@ -230,7 +236,11 @@ modification or sale without permission) and `src/THIRD-PARTY-NOTICES.txt` (ever
 apps, with MIT and Apache texts) are shared files: identical copies in the Mac repo's `Resources/WebUI/` and, as
 `LICENSE` / `THIRD-PARTY-NOTICES.txt`, in the releases repo. Both apps open them from Help → License and Credits
 (Mac: app menu) and the About window. When a bundled component is added, removed or upgraded, update the notices
-in all three places.
+in all three places. The copyright line also sits in `desktop/package.json` (`build.copyright`, shown in the .exe's
+file details), `desktop/main.js` (`COPYRIGHT`), the Mac's `Info.plist` (`NSHumanReadableCopyright`) and the Mac
+DMG's `READ ME FIRST.txt`. Same commit in the Mac repo: its About panel now shows the real version from
+`Info.plist` (it said "1.0.0"). Those Swift changes were written on Windows and only compiled by the Mac's GitHub
+test build.
 
 Open items (ask the user before starting any):
 - `desktop/INSTALL-WINDOWS.md` (guide for colleagues) can be shared now.
