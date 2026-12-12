@@ -215,8 +215,15 @@ The user tries things by double-clicking `desktop\Start Workbench.cmd` (developm
 installed app; both use the same data folder, `%APPDATA%\Classical Japanese Workbench`, and only one can run
 at a time. PowerShell blocks plain `npm` there: give `npm.cmd` commands.
 
+Sharing (2026-12-12): Windows 1.1.1 was released to everyone. Colleagues get one permanent link,
+`https://github.com/xxbroger/classical-japanese-workbench-releases/releases/download/windows-latest/Classical-Japanese-Workbench-windows-setup.exe`,
+which "release to everyone" refreshes (a fixed-name copy in the `windows-latest` release). The releases repo's
+`README.md` is the public front page (downloads for both platforms, features, basic use, shortcuts); it is edited
+directly in that repo. Keep it in step when features or shortcuts change, and tell the Mac repo's session if
+Mac download details change.
+
 Open items (ask the user before starting any):
-- `desktop/INSTALL-WINDOWS.md` (guide for colleagues) can be shared once a Windows release is out to everyone.
+- `desktop/INSTALL-WINDOWS.md` (guide for colleagues) can be shared now.
 - Possible later: Metom as an optional download (§5, phase 4), ARM64 builds, a code-signing certificate
   (removes the SmartScreen warning), and replacing the remaining browser code in `src/*-browser.js`.
 - `RELEASES_TOKEN` (added 2026-12-12) expires if it was created with an expiry date: if the publish step

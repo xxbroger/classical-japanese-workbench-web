@@ -4,11 +4,13 @@ You need Windows 10 or 11 (64-bit). You don't need an administrator password.
 
 ## 1. Download
 
-Go to **https://github.com/xxbroger/classical-japanese-workbench-releases/releases** and find the newest
-release whose name starts with **Windows**. Under *Assets*, click
-**Classical-Japanese-Workbench-…-windows-setup.exe** to download it.
+Click this link to download the newest Windows version:
 
-(Releases named only with a version number, such as *v1.1.3*, are for the Mac.)
+**https://github.com/xxbroger/classical-japanese-workbench-releases/releases/download/windows-latest/Classical-Japanese-Workbench-windows-setup.exe**
+
+(It is also on the download page, **https://github.com/xxbroger/classical-japanese-workbench-releases**,
+which describes what the app does. Releases named only with a version number, such as *v1.1.3*, are for
+the Mac.)
 
 If your browser says the file "isn't commonly downloaded", click **…** (or the arrow) next to the
 download, then **Keep** → **Keep anyway**.

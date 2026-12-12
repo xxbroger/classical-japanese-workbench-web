@@ -90,7 +90,10 @@ Phase 6 (updates and GitHub builds):
   `<major.minor>.<run number>`, runs `test:packaged`, signs, installs/uninstalls silently as a check, and
   publishes a pre-release `windows-v<version>` titled "Windows — Classical Japanese Workbench <version> (test
   build)" in the releases repo (never marked Latest). `windows-release-to-everyone.yml` (manual) turns it into a
-  normal release; it only touches `windows-v` tags.
+  normal release; it only touches `windows-v` tags. It also copies that installer, renamed
+  `Classical-Japanese-Workbench-windows-setup.exe`, into the release tagged `windows-latest`, giving a permanent
+  download link (`…/releases/download/windows-latest/Classical-Japanese-Workbench-windows-setup.exe`). Neither
+  updater reads that release. The releases repo's `README.md` (its front page, for colleagues) links to it.
 - Test: `tests/updater.mjs` (local stand-in for GitHub, throwaway key, dry run; `CJW_UPDATE_*` variables are
   honoured only by the development copy).
 

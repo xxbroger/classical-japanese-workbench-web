@@ -4,6 +4,12 @@
 #
 # Only tags starting with windows-v are touched, so Mac releases in the same repo are never changed.
 # Windows releases are never marked "Latest", so the releases page's Latest stays the Mac's.
+#
+# Permanent download link: it also copies the installer to the release tagged "windows-latest" under a
+# name without a version number, so this link always gives the newest Windows version:
+#   https://github.com/xxbroger/classical-japanese-workbench-releases/releases/download/windows-latest/Classical-Japanese-Workbench-windows-setup.exe
+# Neither app's updater looks at that release (the Windows app reads only windows-v… tags, the Mac app
+# needs …-mac.zip files).
 name: "Windows: release to everyone"
 
 on:
@@ -46,3 +52,32 @@ jobs:
           [ -n "$NOTES" ] && ARGS+=(--notes "$NOTES")
           gh release edit "$TAG" --repo "$RELEASES_REPO" "${ARGS[@]}"
           echo "Released $TAG to everyone: https://github.com/$RELEASES_REPO/releases/tag/$TAG"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "V=$V" >> "$GITHUB_ENV"
+
+      - name: Update the permanent download link (windows-latest)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          LINK_TAG=windows-latest
+          FIXED=Classical-Japanese-Workbench-windows-setup.exe
+          mkdir -p dl
+          gh release download "$TAG" --repo "$RELEASES_REPO" --dir dl --pattern "Classical-Japanese-Workbench-$V-windows-setup.exe"
+          mv "dl/Classical-Japanese-Workbench-$V-windows-setup.exe" "dl/$FIXED"
+          BODY="Permanent download link for Windows: always the newest version, currently **$V**.
+
+          https://github.com/$RELEASES_REPO/releases/download/$LINK_TAG/$FIXED
+
+          What's new in $V: https://github.com/$RELEASES_REPO/releases/tag/$TAG
+
+          After installing, the app keeps itself up to date. (The Mac version is under Latest.)"
+          if gh release view "$LINK_TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+            gh release edit "$LINK_TAG" --repo "$RELEASES_REPO" --prerelease=false --latest=false \
+              --title "Windows — download the newest version" --notes "$BODY"
+          else
+            gh release create "$LINK_TAG" --repo "$RELEASES_REPO" --target main --latest=false \
+              --title "Windows — download the newest version" --notes "$BODY"
+          fi
+          gh release upload "$LINK_TAG" "dl/$FIXED" --repo "$RELEASES_REPO" --clobber
+          echo "Permanent link: https://github.com/$RELEASES_REPO/releases/download/$LINK_TAG/$FIXED"
