@@ -218,8 +218,10 @@ at a time. PowerShell blocks plain `npm` there: give `npm.cmd` commands.
 Sharing (2026-12-12): Windows 1.1.1 was released to everyone. Colleagues get one permanent link,
 `https://github.com/xxbroger/classical-japanese-workbench-releases/releases/download/windows-latest/Classical-Japanese-Workbench-windows-setup.exe`,
 which "release to everyone" refreshes (a fixed-name copy in the `windows-latest` release). The releases repo's
-`README.md` is the public front page (downloads for both platforms, features, basic use, shortcuts); it is edited
-directly in that repo. Keep it in step when features or shortcuts change, and tell the Mac repo's session if
+`README.md` is the public front page (downloads for both platforms, features, basic use, shortcuts), with a
+Japanese twin `README.ja.md` (linked both ways at the top: "English | 日本語"; Japanese paragraphs are not
+hard-wrapped, since GitHub would show the line breaks as spaces). Both are edited directly in that repo; change
+them together. Keep it in step when features or shortcuts change, and tell the Mac repo's session if
 Mac download details change.
 
 Open items (ask the user before starting any):
