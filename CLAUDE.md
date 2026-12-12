@@ -193,6 +193,35 @@ Testing:
 - The Electron app can be driven with Playwright's `_electron.launch`.
 - Native behaviour has to be tried on the user's PC: ask for screenshots.
 
+## 5a. Where things stand, and how to make a change now
+
+All six phases are built (see Progress above). Day to day:
+
+1. Edit `src/` (interface) or `desktop/` (Windows shell). If the change is to shared interface code and isn't
+   Windows-specific, make the same change in the Mac repo's `Resources/WebUI/` (§3) and say so.
+2. On Windows: `cd desktop; npm.cmd test` (all tests; uses throwaway data folders). The tests use Windows
+   paths and `.cmd` launchers, so on a Mac don't try to run them: push and let the GitHub build test.
+3. Commit with a message a colleague could read (it becomes the test build's release note) and push `main`.
+   `.github/workflows/windows-test-build.yml` builds on `windows-latest`, runs every test against the
+   packaged app, signs, test-installs, and publishes a pre-release `windows-v1.1.<run>` in the releases repo.
+   Pushes that change only `.md` files are skipped. Watch it with
+   `gh run list --repo xxbroger/classical-japanese-workbench-web` / `gh run watch <id>`.
+4. Tell the user the test build can be installed from the installed app with Help → Check for Updates…
+   (with Help → Receive Test Builds on).
+5. When the user says it's good: `gh workflow run windows-release-to-everyone.yml --repo
+   xxbroger/classical-japanese-workbench-web` (optionally `-f version=1.1.7 -f notes="…"`).
+
+The user tries things by double-clicking `desktop\Start Workbench.cmd` (development copy) or with the
+installed app; both use the same data folder, `%APPDATA%\Classical Japanese Workbench`, and only one can run
+at a time. PowerShell blocks plain `npm` there: give `npm.cmd` commands.
+
+Open items (ask the user before starting any):
+- `desktop/INSTALL-WINDOWS.md` (guide for colleagues) can be shared once a Windows release is out to everyone.
+- Possible later: Metom as an optional download (§5, phase 4), ARM64 builds, a code-signing certificate
+  (removes the SmartScreen warning), and replacing the remaining browser code in `src/*-browser.js`.
+- `RELEASES_TOKEN` (added 2026-12-12) expires if it was created with an expiry date: if the publish step
+  fails with an authentication error, have the user make a new token (§7) and replace the secret.
+
 ## 6. Automatic updates: mirror the Mac
 
 The Mac updater is `Sources/ClassicalJapaneseWorkbench/UpdateManager.swift` in the Mac repo; read it.
