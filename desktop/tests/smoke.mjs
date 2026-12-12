@@ -1,6 +1,7 @@
 // Phase 1 smoke test: drives the real Windows app with Playwright, using a throwaway data folder.
 // Run from desktop\:  npm test
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -19,7 +20,7 @@ function check(ok, label, extra = "") {
 }
 
 async function launch() {
-  const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+  const app = await electron.launch(launchOptions(dataDir));
   const page = await app.firstWindow();
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));

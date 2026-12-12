@@ -176,6 +176,12 @@ Agree the plan with the user before building. Suggested phases, each ending in s
   Content-Security-Policy (no remote scripts, no eval). Custom v3 stays "Load .onnx Model(s)…". Windows-only
   changes (browser-bridge.js, attachments-browser.js, sources.js wording); nothing to port to the Mac.
   Test: `desktop/tests/ocr.mjs`.
+- Phase 5 built (2026-12-11): `npm.cmd run dist` in `desktop/` makes the per-user x64 NSIS installer
+  `Classical-Japanese-Workbench-<version>-windows-setup.exe` (electron-builder; details in `desktop/README.md`).
+  Package name is `classical-japanese-workbench` (= install folder name; don't change it after release).
+  `npm.cmd run test:packaged` runs all tests against the packaged app. Not code-signed (SmartScreen warning).
+  Colleague guide: `desktop/INSTALL-WINDOWS.md`. It assumes phase 6: Windows releases are **titled starting
+  with "Windows"** (e.g. "Windows 1.1.12") and the app checks for updates itself; keep the two in step.
 
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).

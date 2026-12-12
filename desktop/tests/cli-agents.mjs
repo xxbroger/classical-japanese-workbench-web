@@ -2,6 +2,7 @@
 // real CLIs, so this checks how the app starts them, passes the prompt, reads replies and cancels.
 // Run from desktop\:  node tests/cli-agents.mjs
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,7 +40,7 @@ let input = ""; process.stdin.on("data", d => input += d).on("end", () => {
 fs.writeFileSync(path.join(binDir, "codex.cmd"), `@echo off\r\nnode "%~dp0fake-codex.js" %*\r\n`);
 
 try {
-  const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+  const app = await electron.launch(launchOptions(dataDir));
   const page = await app.firstWindow();
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));

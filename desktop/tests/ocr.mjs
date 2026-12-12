@@ -2,6 +2,7 @@
 // NDL Lite model, onnxruntime-web and pdf.js — and the page may not load code from the internet.
 // Run from desktop\:  node tests/ocr.mjs
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,7 +19,7 @@ function check(ok, label, extra = "") {
   if (!ok) failures++;
 }
 
-const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+const app = await electron.launch(launchOptions(dataDir));
 try {
   // Block and record every request that leaves the app (the internet is "off" for this test)
   await app.evaluate(({ session }) => {
@@ -28,6 +29,10 @@ try {
       cb({ cancel: true });
     });
   });
+  if (process.env.CJW_TEST_PACKAGED === "1") {
+    const info = await app.evaluate(({ app }) => ({ packaged: app.isPackaged, version: app.getVersion(), exe: process.execPath }));
+    check(info.packaged, "running the packaged app", `${info.version} · ${info.exe}`);
+  }
   const page = await app.firstWindow();
   const errors = [];
   const cspViolations = [];

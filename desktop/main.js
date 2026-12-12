@@ -96,7 +96,12 @@ function injectDesktopScripts(html, isEditorWindow) {
 
 // Libraries and the OCR model shipped inside the app, served under app://workbench/vendor/…
 // so nothing is loaded from the internet (the browser edition used CDNs).
-const VENDOR_DIRS = {
+// (Installed app: copied to resources\vendor\ by the "extraResources" in package.json.)
+const VENDOR_DIRS = app.isPackaged ? {
+  pdfjs: path.join(process.resourcesPath, "vendor", "pdfjs"),
+  ort: path.join(process.resourcesPath, "vendor", "ort"),
+  models: path.join(process.resourcesPath, "vendor", "models")
+} : {
   pdfjs: path.join(__dirname, "node_modules", "pdfjs-dist"),
   ort: path.join(__dirname, "node_modules", "onnxruntime-web", "dist"),
   models: path.join(__dirname, "models")

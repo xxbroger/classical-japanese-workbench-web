@@ -1,6 +1,7 @@
 // Sentence Editor in its own window: drives both windows of the real app (throwaway data folder).
 // Run from desktop\:  npm.cmd run test:editor
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,7 +24,7 @@ async function booted(page) {
 }
 
 async function launch() {
-  const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+  const app = await electron.launch(launchOptions(dataDir));
   const main = await app.firstWindow();
   const errors = [];
   main.on("pageerror", e => errors.push("main: " + e));

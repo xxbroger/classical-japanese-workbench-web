@@ -2,6 +2,7 @@
 // A local fake "OpenAI-compatible" server stands in for a real provider (the "custom" provider).
 // Run from desktop\:  node tests/ai-keys.mjs
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -34,7 +35,7 @@ await new Promise(r => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 
 async function launch() {
-  const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+  const app = await electron.launch(launchOptions(dataDir));
   const page = await app.firstWindow();
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));

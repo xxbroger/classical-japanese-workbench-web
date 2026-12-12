@@ -2,6 +2,7 @@
 // moving attachments out of browser storage, and the Windows menus.
 // Run from desktop\:  node tests/windows-polish.mjs
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,7 +21,7 @@ function check(ok, label, extra = "") {
 }
 
 async function launch() {
-  const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+  const app = await electron.launch(launchOptions(dataDir));
   // Record Explorer calls instead of opening windows
   await app.evaluate(({ shell }) => {
     global.__explorer = [];

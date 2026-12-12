@@ -2,6 +2,7 @@
 // Uses throwaway folders; the folder dialog is answered automatically.
 // Run from desktop\:  node tests/native-files.mjs
 import { _electron as electron } from "playwright";
+import { launchOptions } from "./launch-options.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,7 +32,7 @@ function walk(dir, base = dir) {
 }
 
 async function launch(pickPath) {
-  const app = await electron.launch({ args: [appDir], env: { ...process.env, CJW_USER_DATA_DIR: dataDir } });
+  const app = await electron.launch(launchOptions(dataDir));
   if (pickPath) {
     await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, pickPath);
   }

@@ -66,5 +66,16 @@ Phase 4:
   `attachments-browser.js` uses it when the user hasn't loaded their own; Settings shows it as "Built in".
   Custom v3 is still loaded with "Load .onnx Model(s)…" (kept in browser storage), never bundled.
 
+Phase 5 (installer):
+- `npm.cmd run dist` makes `dist\Classical-Japanese-Workbench-<version>-windows-setup.exe` with electron-builder
+  (config: `"build"` in `package.json`). NSIS one-click, **per user** (no admin; installs to
+  `%LOCALAPPDATA%\Programs\classical-japanese-workbench\`), x64, Start menu + desktop shortcuts. Uninstalling
+  keeps the data folder. Not code-signed, so SmartScreen warns on first run (More info → Run anyway).
+- Packed: `app.asar` = `main.js`, `preload.js`, `native-fs.js`, `ai-keys.js`, `cli-agents.js`, `build\icon.ico`;
+  `resources\webui\` = `../src`; `resources\vendor\{pdfjs,ort,models}` = only the pdf.js / onnxruntime files
+  the app loads, plus the NDL Lite model. pdf.js and onnxruntime are devDependencies, so no `node_modules`
+  are packed; `main.js` picks the folders by `app.isPackaged`.
+- `npm.cmd run test:packaged` runs every test against `dist\win-unpacked` (`tests/launch-options.mjs`).
+
 Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents`,
 `windows-polish`, `ocr` in `tests/`.
