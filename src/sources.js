@@ -993,7 +993,7 @@ window.renderSourceViewerPane = function() {
         ${witOptionsHtml}
       </select>
       <button type="button" class="cw-btn" onclick="openManageSourcesModal()" title="Attach, rename, or configure attachments (⌥⌘O)">⚙ Manage</button>
-      <button type="button" class="cw-btn" onclick="revealActiveSourceInFinder()" title="Download this attachment's file">⬇</button>
+      <button type="button" class="cw-btn" onclick="revealActiveSourceInFinder()" title="${window.__CJW_DESKTOP__ ? "Show this attachment's file in Explorer" : "Download this attachment's file"}">${window.__CJW_DESKTOP__ ? "📂" : "⬇"}</button>
       <div class="sv-bar-right">
         <button type="button" class="cw-btn" onclick="toggleSourceDockSide()" title="Dock viewer on ${sourceViewerState.dockSide === 'left' ? 'right' : 'left'}">${sourceViewerState.dockSide === "left" ? "◨" : "◧"}</button>
         <button type="button" class="cw-btn" onclick="toggleSourceViewerPane(false)" title="Close Attachments Viewer (⌘4)">✕</button>
@@ -2305,7 +2305,7 @@ window.renderManageSourcesModalBody = function() {
                 <button type="button" class="cw-btn" onclick="openWitnessFromManager('${jsDocId}', '${jsWitId}')" title="Open in Attachments Viewer">View</button>
                 ${sourceViewerState.missingWitnessIds.has(w.id)
                   ? `<button type="button" class="cw-btn active" onclick="relinkMissingWitnessFile('${jsDocId}', '${jsWitId}')" title="File not stored in this browser — locate it">Locate File…</button>`
-                  : `<button type="button" class="cw-btn" onclick="revealSpecificWitnessInFinder('${jsDocId}', '${jsWitId}')" title="Download this file">Download</button>`}
+                  : `<button type="button" class="cw-btn" onclick="revealSpecificWitnessInFinder('${jsDocId}', '${jsWitId}')" title="${window.__CJW_DESKTOP__ ? "Show this file in Explorer" : "Download this file"}">${window.__CJW_DESKTOP__ ? "Show in Explorer" : "Download"}</button>`}
                 ${isScribe ? `
                   <button type="button" class="cw-btn" onclick="moveWitnessOrder('${jsDocId}', '${jsWitId}', -1)" ${idx === 0 ? "disabled" : ""} title="Move up">↑</button>
                   <button type="button" class="cw-btn" onclick="moveWitnessOrder('${jsDocId}', '${jsWitId}', 1)" ${idx === witnesses.length - 1 ? "disabled" : ""} title="Move down">↓</button>
@@ -2356,7 +2356,9 @@ window.renderManageSourcesModalBody = function() {
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0;">
         <button type="button" class="btn btn-sm" onclick="syncDocSourcesFromFinder('${jsDocId}', false)" title="Look for PDFs or image folders added to this text's folder">↻ Scan Folder</button>
-        <button type="button" class="btn btn-sm active" onclick="revealDocSourcesInFinder('${jsDocId}')" ${witnesses.length ? "" : "disabled"}>Download .zip</button>
+        ${window.__CJW_DESKTOP__
+          ? `<button type="button" class="btn btn-sm active" onclick="revealDocSourcesInFinder('${jsDocId}')">Show in Explorer</button>`
+          : `<button type="button" class="btn btn-sm active" onclick="revealDocSourcesInFinder('${jsDocId}')" ${witnesses.length ? "" : "disabled"}>Download .zip</button>`}
       </div>
     </div>` : `
     <div class="sv-mgr-finder-banner">
@@ -2531,11 +2533,11 @@ window.buildSourceLibrarySettingsSectionHtml = function() {
           <strong>Library Vault</strong>
           ${vs.mode === "vault" ? `
           <div class="settings-card-sub"><strong style="color:var(--ink);">📁 Vault “${escapeHtml(vs.name)}”</strong> · ${vs.granted ? "open" : `<span style="color:var(--scribe);">needs permission</span>`}</div>
-          <div class="settings-card-sub">Your whole library lives in this folder: one sub-folder per Library and Folder, one <code>text.md</code> per text (readable Markdown with the full data embedded), attachments beside each text. Edits are saved there as you work; changes made in Finder or by sync tools are picked up when you return to the app (or click ↻). Deleted texts go to <code>.workbench/trash</code>.</div>
+          <div class="settings-card-sub">Your whole library lives in this folder: one sub-folder per Library and Folder, one <code>text.md</code> per text (readable Markdown with the full data embedded), attachments beside each text. Edits are saved there as you work; changes made in ${window.__CJW_DESKTOP__ ? "Explorer" : "Finder"} or by sync tools are picked up when you return to the app (or click ↻). Deleted texts go to <code>.workbench/trash</code>.</div>
           ` : `
-          <div class="settings-card-sub"><strong style="color:var(--ink);">Not using a vault</strong> — the library is stored in this browser.</div>
+          <div class="settings-card-sub"><strong style="color:var(--ink);">Not using a vault</strong> — the library is stored ${window.__CJW_DESKTOP__ ? "in the app's data folder" : "in this browser"}.</div>
           <div class="settings-card-sub">${vs.supported
-            ? "Like an Obsidian vault: keep the whole library — texts, notes and attachments — as ordinary files in a folder you choose (e.g. in iCloud Drive or Dropbox). Choose an empty folder to create a vault from your current library, or an existing vault to open it."
+            ? "Like an Obsidian vault: keep the whole library — texts, notes and attachments — as ordinary files in a folder you choose (e.g. in " + (window.__CJW_DESKTOP__ ? "OneDrive" : "iCloud Drive") + " or Dropbox). Choose an empty folder to create a vault from your current library, or an existing vault to open it."
             : "Vaults (keeping the library as files in a folder) need Chrome or Edge."}</div>
           `}
         </div>
@@ -2555,16 +2557,20 @@ window.buildSourceLibrarySettingsSectionHtml = function() {
       <div class="settings-card-row" style="gap:12px;">
         <div style="min-width:0;flex:1;">
           <strong>Attachment Storage</strong>
-          <div class="settings-card-sub">Inside the vault, in each text's folder. Drop PDFs or folders of page images there in Finder and use <em>Manage Attachments → ↻ Scan Folder</em>.</div>
+          <div class="settings-card-sub">Inside the vault, in each text's folder. Drop PDFs or folders of page images there in ${window.__CJW_DESKTOP__ ? "Explorer" : "Finder"} and use <em>Manage Attachments → ↻ Scan Folder</em>.</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
-          <button type="button" class="btn btn-sm" onclick="revealLibrarySourcesRootInFinder()">Back Up All (.zip)</button>
+          <button type="button" class="btn btn-sm" onclick="revealLibrarySourcesRootInFinder()">${window.__CJW_DESKTOP__ ? "Show Vault in Explorer" : "Back Up All (.zip)"}</button>
         </div>
       </div>` : `
       <div class="settings-card-row" style="gap:12px;">
         <div style="min-width:0;flex:1;">
           <strong>Attachment Storage</strong>
-          ${info.storageMode === "folder" ? `
+          ${info.isDesktop && info.storageMode === "folder" ? `
+          <div class="settings-card-sub"><strong style="color:var(--ink);">📁 ${info.isCustomRoot ? `Folder “${escapeHtml(info.folderName || "")}”` : "Library Sources (in the app's data folder)"}</strong> · ${info.permission === "granted" ? "connected" : `<span style="color:var(--scribe);">not found</span>`}</div>
+          <div class="settings-card-sub" style="overflow-wrap:anywhere;">${escapeHtml(info.rootPath || "")}</div>
+          <div class="settings-card-sub">Attachments are ordinary files in <code>&lt;Folder&gt;/&lt;Text Title&gt;/</code>, the same layout as the Mac app's <code>Library Sources</code>. You can keep them in another folder instead (for example one synced with OneDrive or Dropbox).</div>
+          ` : info.storageMode === "folder" ? `
           <div class="settings-card-sub"><strong style="color:var(--ink);">📁 Folder “${escapeHtml(info.folderName || "")}”</strong> on this computer · ${info.permission === "granted" ? "connected" : `<span style="color:var(--scribe);">needs permission</span>`}</div>
           <div class="settings-card-sub">Attachments are ordinary files in <code>&lt;Folder&gt;/&lt;Text Title&gt;/</code> — the same layout as the Mac app's <code>Library Sources</code>. Back the folder up or sync it (iCloud Drive, Dropbox…) like any other. Choosing the Mac app's <code>Library Sources</code> folder lets both apps share the same files.</div>
           ` : `
@@ -2574,15 +2580,19 @@ window.buildSourceLibrarySettingsSectionHtml = function() {
             : "PDFs and scans stay privately in this browser (IndexedDB), not in the .json backup. Saving to a folder on disk needs Chrome or Edge."}</div>
           `}
         </div>
-        <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">
-          ${info.storageMode === "folder" ? `
+        <div style="display:flex;gap:6px;flex-shrink:0;${info.isDesktop ? "flex-direction:column;align-items:stretch;" : "flex-wrap:wrap;justify-content:flex-end;"}">
+          ${info.isDesktop && info.storageMode === "folder" ? `
+            <button type="button" class="btn btn-sm active" onclick="revealLibrarySourcesRootInFinder()">Show in Explorer</button>
+            <button type="button" class="btn btn-sm" onclick="chooseCustomSourceLibraryRoot()">Change Folder…</button>
+            ${info.isCustomRoot ? `<button type="button" class="btn btn-sm" onclick="resetDefaultSourceLibraryRoot()">Use Default Folder…</button>` : ""}
+          ` : info.storageMode === "folder" ? `
             ${info.permission !== "granted" ? `<button type="button" class="btn btn-sm active" onclick="reconnectAttachmentsFolder()">Reconnect Folder</button>` : ""}
             <button type="button" class="btn btn-sm" onclick="chooseCustomSourceLibraryRoot()">Change Folder…</button>
             <button type="button" class="btn btn-sm" onclick="resetDefaultSourceLibraryRoot()">Use Browser Storage…</button>
           ` : `
             ${info.folderSupported ? `<button type="button" class="btn btn-sm active" onclick="chooseCustomSourceLibraryRoot()">Use a Folder…</button>` : ""}
           `}
-          <button type="button" class="btn btn-sm" onclick="revealLibrarySourcesRootInFinder()">Back Up All (.zip)</button>
+          ${info.isDesktop ? "" : `<button type="button" class="btn btn-sm" onclick="revealLibrarySourcesRootInFinder()">Back Up All (.zip)</button>`}
           <button type="button" class="btn btn-sm" onclick="importAttachmentsBackupZip()">Restore .zip…</button>
         </div>
       </div>`}
@@ -2621,7 +2631,7 @@ window.chooseCustomSourceLibraryRoot = async function() {
     const res = await nativeBridge.invoke("sourceChooseRootFolder");
     if (res && res.changed) {
       await afterStorageLocationChanged(res);
-      alert(`Attachments are now saved in the folder “${res.folderName}”${res.copied ? ` (${res.copied} file(s) moved in)` : ""}.\n\nChrome may ask for permission again in a new session — click “Reconnect Folder” when it does (choose “Allow on every visit” if offered).`);
+      alert(`Attachments are now saved in the folder “${res.folderName}”${res.copied ? ` (${res.copied} file(s) moved in)` : ""}.${window.__CJW_DESKTOP__ ? "" : "\n\nChrome may ask for permission again in a new session — click “Reconnect Folder” when it does (choose “Allow on every visit” if offered)."}`);
     } else if (res) {
       sourceViewerState.libraryInfo = res;
       if (typeof renderSettingsModalBody === "function") renderSettingsModalBody();
@@ -2637,7 +2647,9 @@ window.resetDefaultSourceLibraryRoot = async function() {
     const res = await nativeBridge.invoke("sourceResetRootFolder");
     if (res && res.changed) {
       await afterStorageLocationChanged(res);
-      alert(`Attachments are stored in this browser again${res.copied ? ` (${res.copied} file(s) copied in)` : ""}. The folder was left unchanged.`);
+      alert(window.__CJW_DESKTOP__
+        ? `Attachments are stored in the app's own Library Sources folder again${res.copied ? ` (${res.copied} file(s) copied in)` : ""}. The other folder was left unchanged.`
+        : `Attachments are stored in this browser again${res.copied ? ` (${res.copied} file(s) copied in)` : ""}. The folder was left unchanged.`);
     }
   } catch (err) {
     alert("Could not switch storage: " + ((err && err.message) || err));

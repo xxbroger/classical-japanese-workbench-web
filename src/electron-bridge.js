@@ -311,6 +311,31 @@
   // "Show in Explorer" for a handle (used by the desktop menus)
   window.__cjwRevealHandle = (h) => (h && h.__cjwNativeHandle ? fsCall("reveal", { path: h.__path }) : Promise.resolve(false));
 
+  // Attachments as real files (src/attachments-browser.js uses these when present)
+  let defaultFolderPromise = null;
+  window.__cjwDesktopFiles = {
+    // "Library Sources" in the app's data folder, the attachments folder unless the user picks another
+    defaultAttachmentsFolder() {
+      if (!defaultFolderPromise) {
+        defaultFolderPromise = fsCall("defaultAttachmentsFolder", {}).then(r => new NativeDirectoryHandle(r.name, r.path));
+        defaultFolderPromise.catch(() => { defaultFolderPromise = null; });
+      }
+      return defaultFolderPromise;
+    },
+    isNative: (h) => Boolean(h && h.__cjwNativeHandle),
+    pathOf: (h) => (h && h.__cjwNativeHandle ? h.__path : ""),
+    // Selects a file or folder in an Explorer window
+    reveal: (h) => fsCall("reveal", { path: h.__path }),
+    // Opens a folder (created if missing): root handle + "a/b/c"
+    openFolder(root, relDir) {
+      const segs = String(relDir || "").split("/").filter(Boolean);
+      if (segs.some(s => s === "." || s === ".." || /[\\:*?"<>|]/.test(s))) throw new Error("Invalid folder name");
+      const sep = root.__path.includes("\\") ? "\\" : "/";
+      const p = [String(root.__path).replace(/[\\/]+$/, ""), ...segs].join(sep);
+      return fsCall("openFolder", { path: p });
+    }
+  };
+
   // Saves still on their way to disk; the window waits for them before closing.
   const pendingWrites = new Set();
   function track(promise) {
@@ -381,6 +406,12 @@
       const fileCopy = await native.snapshotState("pre_import").catch(() => null);
       const browserCopy = await browserPost(msg).catch(() => null);
       return { backupName: (fileCopy && fileCopy.backupName) || (browserCopy && browserCopy.backupName) || null };
+    },
+
+    // The data folder (workbench_state.json, Backups) in Explorer, as "Show in Finder" on the Mac
+    async revealDataFolder() {
+      await native.openDataFolder();
+      return { ok: true };
     },
 
     exportFile(msg) {
@@ -646,6 +677,36 @@
       if (signal && onAbort) signal.removeEventListener("abort", onAbort);
     }
   };
+
+  // --------------------------------------------------------------------------
+  // Keyboard shortcuts from the Windows menus (desktop/main.js buildMenu) that the shared interface
+  // doesn't handle itself: the Mac's ⌘ shortcuts with Ctrl. The menus only display them.
+  // --------------------------------------------------------------------------
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || !e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const code = e.code || "";
+    const run = (fn, ...args) => {
+      e.preventDefault();
+      if (typeof window[fn] === "function") window[fn](...args);
+    };
+    if (code === "KeyW" && !e.shiftKey) { e.preventDefault(); window.close(); return; }
+    if (window.__CJW_EDITOR_POPOUT__) return; // the Sentence Editor window: the rest act on the main window's library
+    if (!e.shiftKey) {
+      if (code === "Digit1") return run("setStageView", "primary");
+      if (code === "Digit2") return run("setStageView", "kakikudashi");
+      if (code === "Digit3") return run("toggleEnglishProductPane");
+      if (code === "Digit4") return run("toggleSourceViewerPane");
+      if (code === "KeyN") return run("openNewDocModal", "");
+      if (code === "Digit0" || code === "Numpad0") return run("resetAllFontSizes");
+      if (code === "Minus" || code === "NumpadSubtract") return run("adjustFontSize", -1.5);
+    }
+    if (code === "Equal" || code === "NumpadAdd") return run("adjustFontSize", 1.5); // Ctrl+= and Ctrl++
+    if (e.shiftKey) {
+      if (code === "KeyN") return run("openFolderModal", "create", "");
+      if (code === "KeyR") return run("openRawTextModal");
+      if (code === "KeyL") return run("revealLibrarySourcesRootInFinder");
+    }
+  });
 
   // --------------------------------------------------------------------------
   // Closing the window: write the edit in progress, wait for every save to finish.

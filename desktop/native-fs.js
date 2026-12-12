@@ -18,6 +18,7 @@ const path = require("path");
 
 const IS_WIN = process.platform === "win32";
 let accessFile = null;
+let dataDirPath = null;
 let access = { roots: [], lastDirs: {} };
 
 function norm(p) {
@@ -316,6 +317,24 @@ const ops = {
     return true;
   },
 
+  // Opens a folder in Explorer (created first if needed), like "Show in Finder" on the Mac
+  async openFolder(_win, a) {
+    const p = checked(a.path);
+    await fsp.mkdir(p, { recursive: true });
+    const err = await shell.openPath(p);
+    if (err) throw new FsError("NotFoundError", err);
+    return true;
+  },
+
+  // The attachments folder used unless the user picks another: "Library Sources" in the data
+  // folder, as on the Mac
+  async defaultAttachmentsFolder() {
+    const p = path.join(dataDirPath, "Library Sources");
+    await fsp.mkdir(p, { recursive: true });
+    allowRoot(p);
+    return { path: p, name: path.basename(p) };
+  },
+
   // ---- Files ----
   async stat(_win, a) {
     const st = await fsp.stat(checked(a.path));
@@ -362,6 +381,7 @@ const ops = {
 };
 
 function registerNativeFs(dataDir) {
+  dataDirPath = dataDir;
   accessFile = path.join(dataDir, "folder-access.json");
   loadAccess();
   ipcMain.handle("cjw:fs", async (e, op, args) => {

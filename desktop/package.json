@@ -7,7 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs",
+    "test": "node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs",
     "test:editor": "node tests/editor-window.mjs"
   },
   "devDependencies": {

@@ -1586,11 +1586,11 @@ function buildLibraryTreeMenuItems(kind, a, b) {
       items.push({ label: "Manage Attachments…", run: () => openManageSourcesModal(a) });
       items.push({ label: "Edit Title & Info…", run: () => openEditDocInfoModal(a) });
     }
-    if (witCount) items.push({ label: ltIsBrowserEdition() ? "Download Attachments (.zip)" : "Show Attachments in Finder", run: () => revealDocSourcesInFinder(a) });
+    if (witCount) items.push({ label: ltIsBrowserEdition() ? "Download Attachments (.zip)" : `Show Attachments in ${fileManagerName()}`, run: () => revealDocSourcesInFinder(a) });
   } else if (kind === "attachment") {
     items.push({ label: "Open in Viewer", run: () => openSidebarAttachment(a, b) });
     if (isScribe) items.push({ label: "Rename", run: () => startSidebarAttachRename(a, b) });
-    items.push({ label: ltIsBrowserEdition() ? "Download" : "Show in Finder", run: () => revealSpecificWitnessInFinder(a, b) });
+    items.push({ label: ltIsBrowserEdition() ? "Download" : `Show in ${fileManagerName()}`, run: () => revealSpecificWitnessInFinder(a, b) });
     if (isScribe) {
       items.push({ label: "Numbering & Direction…", run: () => openManageSourcesModal(a) });
       sep();
@@ -1600,9 +1600,13 @@ function buildLibraryTreeMenuItems(kind, a, b) {
   return items;
 }
 
-// Browser edition stores attachments itself (downloads); the Mac app reveals them in Finder
+// Browser edition stores attachments itself (downloads); the Mac and Windows apps keep them as
+// files and show them in Finder / Explorer
 function ltIsBrowserEdition() {
-  return Boolean(window.CJWAttachmentsBridge);
+  return Boolean(window.CJWAttachmentsBridge) && !window.__CJW_DESKTOP__;
+}
+function fileManagerName() {
+  return window.__CJW_DESKTOP__ ? "Explorer" : "Finder";
 }
 
 let libraryTreeMenuItems = [];
@@ -2232,7 +2236,7 @@ function renderBanner() {
           <div class="topbar-dropdown-menu" id="docActionsDropdownMenu">
             ${isScribe ? `<button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); openEditDocInfoModal();"><span>Edit Title &amp; Info…</span><span class="dropdown-shortcut">⌘I</span></button>` : ""}
             <button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); openManageSourcesModal();"><span>Attach / Manage Attachments…</span><span class="dropdown-shortcut">⌥⌘O</span></button>
-            <button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); revealDocSourcesInFinder();"><span>Download Attachments (.zip)…</span></button>
+            <button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); revealDocSourcesInFinder();"><span>${ltIsBrowserEdition() ? "Download Attachments (.zip)…" : `Show Attachments in ${fileManagerName()}`}</span></button>
             ${isScribe ? `<button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); openPdfExtractModal();"><span>Extract Text from PDF with AI…</span><span class="dropdown-shortcut">⇧⌘P</span></button>` : ""}
             ${isScribe ? `<button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); toggleDocKakikudashiLayer();"><span>${doc.hasKakikudashi ? "Hide 書き下し Layer" : "Enable 書き下し Layer"}</span><span class="dropdown-shortcut">⇧⌘K</span></button>` : ""}
             <button type="button" class="topbar-dropdown-item" onclick="closeDocActionsMenu(); toggleWitnessDrawer();"><span>Source &amp; Witness Notes</span></button>
@@ -3641,6 +3645,17 @@ document.addEventListener("keydown", (e) => {
   if (!IS_CW_POPOUT && !cwPoppedOut && !(cw && cw.classList.contains("open"))) return;
   if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); stepCompanionSentence(1); }
   else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); stepCompanionSentence(-1); }
+});
+
+// Sentence Editor window: ← / → go to the previous / next sentence (when not typing in a field)
+document.addEventListener("keydown", (e) => {
+  if (!IS_CW_POPOUT || !activeSelection || e.defaultPrevented) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const el = document.activeElement;
+  if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+  e.preventDefault();
+  stepCompanionSentence(e.key === "ArrowRight" ? 1 : -1);
 });
 
 // ---- Sentence Editor in its own window (Mac app) ------------------------------------
@@ -5774,7 +5789,7 @@ function renderSidebarSettingsMenu() {
     <div class="settings-pop-row">
       <span class="settings-pop-label">Editor Dock</span>
       <div class="settings-pop-seg">
-        <button type="button" class="${windowMode === 'float' ? 'active' : ''}" onclick="setWindowMode('float'); renderSidebarSettingsMenu();">Float</button>
+        <button type="button" class="${windowMode === 'float' || windowMode === 'window' ? 'active' : ''}" onclick="setWindowMode('float'); renderSidebarSettingsMenu();">${cwPopoutSupported() ? "Window" : "Float"}</button>
         <button type="button" class="${windowMode === 'bottom' ? 'active' : ''}" onclick="setWindowMode('bottom'); renderSidebarSettingsMenu();">Bottom</button>
         <button type="button" class="${windowMode === 'left' ? 'active' : ''}" onclick="setWindowMode('left'); renderSidebarSettingsMenu();">Left</button>
       </div>
@@ -5806,7 +5821,7 @@ function renderSidebarSettingsMenu() {
       <span>Reset Panel Widths</span>
     </button>
     <button type="button" class="topbar-dropdown-item" onclick="closeSidebarSettingsMenu(); revealDataFolder();">
-      <span>Browser Storage &amp; Snapshots…</span>
+      <span>${window.__CJW_DESKTOP__ ? "Show Data Folder in Explorer" : "Browser Storage &amp; Snapshots…"}</span>
       <span class="dropdown-shortcut">⇧⌘D</span>
     </button>
   `;
@@ -5916,10 +5931,10 @@ function renderSettingsModalBody() {
       <div class="settings-card-row">
         <div>
           <strong>Sentence Editor Placement</strong>
-          <div class="settings-card-sub">Floating window or docked split pane</div>
+          <div class="settings-card-sub">${cwPopoutSupported() ? "Its own window, or docked in this window" : "Floating window or docked split pane"}</div>
         </div>
         <div class="seg-control">
-          <button type="button" class="${windowMode === 'float' ? 'active' : ''}" onclick="setWindowMode('float'); renderSettingsModalBody();">Float</button>
+          <button type="button" class="${windowMode === 'float' || windowMode === 'window' ? 'active' : ''}" onclick="setWindowMode('float'); renderSettingsModalBody();">${cwPopoutSupported() ? "Window" : "Float"}</button>
           <button type="button" class="${windowMode === 'bottom' ? 'active' : ''}" onclick="setWindowMode('bottom'); renderSettingsModalBody();">Bottom</button>
           <button type="button" class="${windowMode === 'left' ? 'active' : ''}" onclick="setWindowMode('left'); renderSettingsModalBody();">Left</button>
         </div>
@@ -5950,11 +5965,11 @@ function renderSettingsModalBody() {
       <div class="settings-card-row">
         <div>
           <strong>Local App Data &amp; Daily Backups</strong>
-          <div class="settings-card-sub">Stored locally in your browser (IndexedDB) · optional .json file sync</div>
+          <div class="settings-card-sub">${window.__CJW_DESKTOP__ ? "Stored on this computer in the app's data folder · a backup is kept for each day (last 15)" : "Stored locally in your browser (IndexedDB) · optional .json file sync"}</div>
         </div>
         <div style="display:flex;gap:6px;">
           <button type="button" class="btn btn-sm" onclick="exportJsonBackup();">Save Backup…</button>
-          <button type="button" class="btn btn-sm" onclick="revealDataFolder();">Manage Storage…</button>
+          <button type="button" class="btn btn-sm" onclick="revealDataFolder();">${window.__CJW_DESKTOP__ ? "Show in Explorer" : "Manage Storage…"}</button>
         </div>
       </div>
     </div>
@@ -7121,7 +7136,7 @@ function openEditDocInfoModal(targetId) {
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <span style="font-size:12px;color:var(--ink-muted);">${Array.isArray(doc.witnesses) && doc.witnesses.length ? `${doc.witnesses.length} attached file(s)` : 'None attached yet'}</span>
         <button type="button" class="btn btn-sm" onclick="openManageSourcesModal('${escapeHtml(doc.id).replace(/'/g, "\\'")}')">Manage Attachments…</button>
-        <button type="button" class="btn btn-sm" onclick="revealDocSourcesInFinder('${escapeHtml(doc.id).replace(/'/g, "\\'")}')">Download .zip</button>
+        <button type="button" class="btn btn-sm" onclick="revealDocSourcesInFinder('${escapeHtml(doc.id).replace(/'/g, "\\'")}')">${ltIsBrowserEdition() ? "Download .zip" : `Show in ${fileManagerName()}`}</button>
       </div>
       <label style="align-self:start;padding-top:6px;"><strong>Source Info</strong></label>
       <textarea id="ed_meta" style="min-height:95px;font-family:var(--font-ui);font-size:13px;line-height:1.5;" placeholder="Edition, manuscript witness, or citation...">${escapeHtml(doc.metadata || '')}</textarea>

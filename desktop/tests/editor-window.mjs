@@ -91,6 +91,22 @@ try {
   const editorSel = await editor.evaluate(() => `${activeSelection.paraId}|${activeSelection.idx}`);
   check(after === editorSel, "main window follows the editor window's sentence", `${before} → ${after}`);
 
+  // ---- ← / → in the editor window: previous / next sentence (not while typing) ----
+  const sel = () => editor.evaluate(() => `${activeSelection.paraId}|${activeSelection.idx}`);
+  await editor.locator("#companionWindow textarea.en-input").first().click();
+  const s0 = await sel();
+  await editor.keyboard.press("ArrowRight");
+  await editor.waitForTimeout(300);
+  check((await sel()) === s0, "→ while typing in a box only moves the cursor");
+  await editor.evaluate(() => document.activeElement && document.activeElement.blur());
+  await editor.keyboard.press("ArrowRight");
+  await editor.waitForTimeout(400);
+  const s1 = await sel();
+  await editor.keyboard.press("ArrowLeft");
+  await editor.waitForTimeout(400);
+  const s2 = await sel();
+  check(s1 !== s0 && s2 === s0, "→ / ← go to the next / previous sentence", `${s0} → ${s1} → ${s2}`);
+
   // ---- Dock back (Left) -----------------------------------------------------
   const visibleButtons = await editor.evaluate(() => Array.from(document.querySelectorAll("#companionWindow .cw-btn"))
     .filter(b => b.offsetParent !== null).map(b => b.textContent.trim()));

@@ -302,19 +302,62 @@
 
   const storageCfg = { loaded: false, mode: "browser", handle: null, folderName: "", backend: null };
 
+  // Windows app: attachments are always real files. Unless the user picked a folder, they live in
+  // "Library Sources" in the app's data folder (as on the Mac); files kept in browser storage by
+  // earlier versions are moved there once.
+  const desktopFiles = () => window.__cjwDesktopFiles || null;
+  let storageCfgLoading = null;
+
   async function loadStorageCfg() {
     if (storageCfg.loaded) return storageCfg;
-    try {
-      const mode = await metaGet("storageMode");
-      const handle = await metaGet("rootHandle");
-      if (mode === "folder" && handle && typeof handle.queryPermission === "function") {
-        storageCfg.mode = "folder";
-        storageCfg.handle = handle;
-        storageCfg.folderName = handle.name || "";
-      }
-    } catch (_) {}
-    storageCfg.loaded = true;
+    if (!storageCfgLoading) {
+      storageCfgLoading = (async () => {
+        try {
+          const mode = await metaGet("storageMode");
+          const handle = await metaGet("rootHandle");
+          if (mode === "folder" && handle && typeof handle.queryPermission === "function") {
+            storageCfg.mode = "folder";
+            storageCfg.handle = handle;
+            storageCfg.folderName = handle.name || "";
+          }
+        } catch (_) {}
+        if (storageCfg.mode !== "folder" && desktopFiles()) {
+          try {
+            await adoptDefaultFolder();
+          } catch (err) {
+            console.error("Could not set up the attachments folder:", err);
+          }
+        }
+        storageCfg.loaded = true;
+      })().finally(() => { storageCfgLoading = null; });
+    }
+    await storageCfgLoading;
     return storageCfg;
+  }
+
+  async function adoptDefaultFolder() {
+    const handle = await desktopFiles().defaultAttachmentsFolder();
+    const target = makeFolderBackend(handle);
+    const keys = await idbBackend.listUnder("").catch(() => []);
+    if (keys.length) {
+      const report = await copyFiles(keys, idbBackend, target, "Moving attachments into the Library Sources folder");
+      if (report.failed.length) {
+        console.error("Some attachments could not be moved; they stay in browser storage for now:", report.failed);
+        return; // try again next time; nothing was removed
+      }
+      for (const k of keys) await idbBackend.del(k).catch(() => {});
+    }
+    await metaSet("rootHandle", handle);
+    await metaSet("storageMode", "folder");
+    storageCfg.mode = "folder";
+    storageCfg.handle = handle;
+    storageCfg.folderName = handle.name || "";
+    storageCfg.backend = target;
+  }
+
+  async function isDefaultFolder(handle) {
+    if (!desktopFiles() || !handle) return false;
+    try { return await (await desktopFiles().defaultAttachmentsFolder()).isSameEntry(handle); } catch (_) { return false; }
   }
 
   async function folderPermission(handle, interactive) {
@@ -876,7 +919,55 @@
     return new Blob([zipFn(entries)], { type: "application/zip" });
   }
 
+  // Windows app: show the files in Explorer, as the Mac shows them in Finder
+  async function revealInExplorer(body) {
+    const df = desktopFiles();
+    const store = await activeStore();
+    const root = store.root;
+    if (!df || !root || !df.isNative(root)) return null;
+    const relPath = String(body.relPath || "");
+    if (relPath) {
+      const segs = relPath.split("/").filter(Boolean);
+      const locate = async (parts) => {
+        let h = root;
+        for (let i = 0; i < parts.length; i++) {
+          const last = i === parts.length - 1;
+          try {
+            h = await h.getDirectoryHandle(parts[i]);
+          } catch (err) {
+            if (!last) return null;
+            try { h = await h.getFileHandle(parts[i]); } catch (_) { return null; }
+          }
+        }
+        return h;
+      };
+      const found = await locate(segs);
+      if (found) {
+        // A page of an image set: select that image
+        const page = Number(body.page);
+        const files = Array.isArray(body.files) ? body.files : [];
+        if (found.kind === "directory" && page >= 1 && page <= files.length) {
+          try {
+            await df.reveal(await found.getFileHandle(String(files[page - 1])));
+            return { ok: true };
+          } catch (_) {}
+        }
+        await df.reveal(found);
+        return { ok: true };
+      }
+    }
+    if (body.docTitle || body.docFolder || body.docId) {
+      const dir = (vaultActive() && body.docId && window.CJWVault.peekDocDir(body.docId)) || docFolderRelativePath(body.docFolder, body.docTitle);
+      await df.openFolder(root, dir);
+      return { ok: true };
+    }
+    await df.openFolder(root, "");
+    return { ok: true };
+  }
+
   async function revealOrDownload(body) {
+    const shown = await revealInExplorer(body);
+    if (shown) return shown;
     const dl = bridgeHelpers().triggerBlobDownload;
     const relPath = String(body.relPath || "");
     if (relPath) {
@@ -1031,7 +1122,8 @@
     } catch (_) {}
     const base = {
       defaultRootPath: "",
-      isBrowser: true,
+      isBrowser: !desktopFiles(),
+      isDesktop: Boolean(desktopFiles()),
       folderSupported: supported,
       browserFileCount: browserStats.count,
       browserBytesText: fmt(browserStats.bytes),
@@ -1056,8 +1148,8 @@
         storageMode: "folder",
         folderName: storageCfg.folderName,
         permission,
-        rootPath: `Folder “${storageCfg.folderName}” on this computer`,
-        isCustomRoot: true,
+        rootPath: (desktopFiles() && desktopFiles().pathOf(storageCfg.handle)) || `Folder “${storageCfg.folderName}” on this computer`,
+        isCustomRoot: !(await isDefaultFolder(storageCfg.handle)),
         fileCount: null
       });
     }
@@ -1174,7 +1266,40 @@
   }
 
   // Switch back to browser storage (copies referenced files back; the folder is not touched)
+  // Windows app: back to the "Library Sources" folder in the data folder
+  async function resetToDefaultFolder() {
+    if (vaultActive()) throw new Error("Attachments are stored inside your vault. Stop using the vault first (Settings → Library Vault).");
+    await loadStorageCfg();
+    const handle = await desktopFiles().defaultAttachmentsFolder();
+    if (storageCfg.mode === "folder" && await isDefaultFolder(storageCfg.handle)) return Object.assign(await libraryInfo(), { changed: false });
+    const target = makeFolderBackend(handle);
+    let report = null;
+    if (storageCfg.mode === "folder" && storageCfg.handle && await folderPermission(storageCfg.handle, false) === "granted") {
+      const oldStore = makeFolderBackend(storageCfg.handle);
+      const refs = [];
+      for (const k of expectedWitnessKeys()) if (await oldStore.exists(k).catch(() => false)) refs.push(k);
+      if (refs.length) {
+        if (!confirm(`Copy ${refs.length} attachment file(s) from “${storageCfg.folderName}” into the app's own Library Sources folder?\n\nThe old folder is left untouched.`)) {
+          return Object.assign(await libraryInfo(), { changed: false });
+        }
+        report = await copyFiles(refs, oldStore, target, "Copying attachments");
+        if (report.failed.length) {
+          throw new Error(`Could not copy ${report.failed.length} file(s); still using “${storageCfg.folderName}”.\n\n${report.failed.slice(0, 6).join("\n")}`);
+        }
+      }
+    }
+    await metaSet("rootHandle", handle);
+    await metaSet("storageMode", "folder");
+    storageCfg.mode = "folder";
+    storageCfg.handle = handle;
+    storageCfg.folderName = handle.name || "";
+    storageCfg.backend = target;
+    invalidateAllCaches();
+    return Object.assign(await libraryInfo(), { changed: true, copied: report ? report.copied : 0 });
+  }
+
   async function resetToBrowserStorage() {
+    if (desktopFiles()) return resetToDefaultFolder();
     if (vaultActive()) throw new Error("Attachments are stored inside your vault. Stop using the vault first (Settings → Library Vault).");
     await loadStorageCfg();
     if (storageCfg.mode !== "folder") return Object.assign(await libraryInfo(), { changed: false });

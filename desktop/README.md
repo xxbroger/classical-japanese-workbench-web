@@ -25,8 +25,7 @@ main copy; browser storage is the fallback.
 `loadBootData` / `saveState` / `savePrefs` (file + daily backups, flushed before the window closes),
 `backupCorruptState`, `createPreImportBackup`, `exportFile` (Windows Save dialog). Requests from the page to
 other sites (AI providers, Ollama, local CLI bridge) go through the main process (`net.fetch`), so CORS
-doesn't apply; the pdf.js / onnxruntime CDNs load directly. Everything else (dictionaries, vault, attachments,
-OCR) is still the browser code.
+doesn't apply; the pdf.js / onnxruntime CDNs load directly. OCR still runs on the browser code (phase 4).
 
 Phase 2:
 - `native-fs.js` + "Native folders and files" in `electron-bridge.js`: the vault, attachments-folder and
@@ -43,4 +42,18 @@ Phase 2:
 
 Sentence Editor in its own window (`cwPopout*` actions): a second `BrowserWindow` loading
 `index.html?window=editor`, which never saves; edits go to the main window, as on the Mac.
-Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents` in `tests/`.
+
+Phase 3:
+- Attachments are always files. Unless the user picks another folder, they live in `Library Sources\` in the
+  data folder, like the Mac (`defaultAttachmentsFolder` in `native-fs.js`, `adoptDefaultFolder` in
+  `attachments-browser.js`); attachments an earlier version kept in browser storage are moved there on start.
+  "Show in Explorer" (`sourceRevealInFinder`) selects the file or opens the text's folder; `revealDataFolder`
+  opens the data folder. "Use Browser Storage" becomes "Use Default Folder" on Windows.
+- Menus mirror the Mac's (`buildMenu` in `main.js`), Ctrl for ⌘. All shortcuts are handled in the page
+  (`browser-bridge.js`, `app.js`, "Keyboard shortcuts" in `electron-bridge.js`); the menus only display them
+  (`registerAccelerator: false`), so nothing runs twice and Playwright can test them.
+- Icon: `build\icon.ico` / `icon.png`, made from the Mac's `AppIcon.icns` by `scripts\make-icon.js`
+  (`npx.cmd electron scripts\make-icon.js`).
+
+Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents`,
+`windows-polish` in `tests/`.

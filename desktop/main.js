@@ -33,6 +33,8 @@ const STATE_FILE = path.join(DATA_DIR, "workbench_state.json");
 const PREFS_FILE = path.join(DATA_DIR, "preferences.json");
 const WINDOW_STATE_FILE = path.join(DATA_DIR, "window-state.json");
 const KEEP_AUTO_BACKUPS = 15;
+// The Mac app's icon, converted by scripts/make-icon.js
+const WINDOW_ICON = path.join(__dirname, "build", "icon.ico");
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -343,30 +345,93 @@ function registerIpc() {
 // ---------------------------------------------------------------------------
 // Menu (a fuller Windows menu comes in phase 3)
 // ---------------------------------------------------------------------------
+// The Mac app's menus, with Ctrl where the Mac uses ⌘ (Sources/ClassicalJapaneseWorkbench/AppDelegate.swift
+// in the Mac repo). The interface handles the shortcuts itself (src/browser-bridge.js, app.js and the
+// "Keyboard shortcuts" section of src/electron-bridge.js); menu items only show them ("page" below),
+// so a key press never runs twice.
+function runInMain(code) {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  win.webContents.executeJavaScript(code, true).catch(err => console.error("Menu command failed:", err));
+}
+
+// Undo/Redo act on whichever window is in front (the Sentence Editor window has its own fields)
+function runInFocused(code) {
+  const win = BrowserWindow.getFocusedWindow() || mainWindow;
+  if (!win || win.isDestroyed()) return;
+  win.webContents.executeJavaScript(code, true).catch(err => console.error("Menu command failed:", err));
+}
+
 function buildMenu() {
+  const call = (fn, args = "") => () => runInMain(`if (window.${fn}) window.${fn}(${args});`);
+  // A shortcut the interface already handles: shown in the menu, not registered again
+  const page = (accelerator) => ({ accelerator, registerAccelerator: false });
+
   const template = [
     {
       label: "&File",
       submenu: [
-        { label: "Open Data Folder", click: () => { ensureDataDirs().then(() => shell.openPath(DATA_DIR)); } },
+        { label: "New Text…", ...page("CmdOrCtrl+N"), click: call("openNewDocModal", "''") },
+        { label: "New Folder…", ...page("CmdOrCtrl+Shift+N"), click: call("openFolderModal", "'create', ''") },
         { type: "separator" },
-        { role: "quit", label: "E&xit" }
+        { label: "Attach / Manage Attachments…", ...page("CmdOrCtrl+Alt+O"), click: call("openManageSourcesModal") },
+        { label: "Extract Text from PDF with AI…", ...page("CmdOrCtrl+Shift+P"), click: call("openPdfExtractModal") },
+        { label: "Feed / Edit Raw Text…", ...page("CmdOrCtrl+Shift+R"), click: call("openRawTextModal") },
+        { label: "Edit Text Info…", ...page("CmdOrCtrl+I"), click: call("openEditDocInfoModal") },
+        { type: "separator" },
+        { label: "Import / Restore Backup (.json)…", ...page("CmdOrCtrl+O"), click: call("triggerImportJson") },
+        { label: "Save Full Backup (.json)…", ...page("CmdOrCtrl+S"), click: call("exportJsonBackup") },
+        { type: "separator" },
+        { label: "Export Word Document (.docx)…", ...page("CmdOrCtrl+Shift+E"), click: call("exportWordDocx") },
+        { label: "Export Markdown (.md)…", ...page("CmdOrCtrl+Shift+M"), click: call("exportMarkdown") },
+        { type: "separator" },
+        { label: "Show Attachments Folder in Explorer", ...page("CmdOrCtrl+Shift+L"), click: call("revealLibrarySourcesRootInFinder") },
+        { label: "Show Data Folder in Explorer", ...page("CmdOrCtrl+Shift+D"), click: () => { ensureDataDirs().then(() => shell.openPath(DATA_DIR)); } },
+        { type: "separator" },
+        { label: "Settings…", ...page("CmdOrCtrl+,"), click: call("openSettingsModal") },
+        { type: "separator" },
+        { label: "Close Window", ...page("CmdOrCtrl+W"), click: (_item, win) => { if (win) win.close(); } },
+        { role: "quit", label: "E&xit", accelerator: "" }
       ]
     },
     {
       label: "&Edit",
       submenu: [
-        { role: "undo" }, { role: "redo" }, { type: "separator" },
-        { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "pasteAndMatchStyle" }, { role: "selectAll" }
+        { label: "Undo", ...page("CmdOrCtrl+Z"), click: () => runInFocused("if (window.__nativeMenuUndo) window.__nativeMenuUndo();") },
+        { label: "Redo", ...page("CmdOrCtrl+Y"), click: () => runInFocused("if (window.__nativeMenuRedo) window.__nativeMenuRedo();") },
+        { type: "separator" },
+        { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }
       ]
     },
     {
       label: "&View",
       submenu: [
-        { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" },
-        { role: "togglefullscreen" }, { type: "separator" },
-        { role: "reload", label: "Reload Interface" },
-        { role: "toggleDevTools", label: "Developer Tools" }
+        { label: "Show 原文 (Original Text)", ...page("CmdOrCtrl+1"), click: call("setStageView", "'primary'") },
+        { label: "Show 書き下し (Kakikudashi)", ...page("CmdOrCtrl+2"), click: call("setStageView", "'kakikudashi'") },
+        { label: "Toggle English Translation Pane", ...page("CmdOrCtrl+3"), click: call("toggleEnglishProductPane") },
+        { label: "Toggle Attachments Viewer", ...page("CmdOrCtrl+4"), click: call("toggleSourceViewerPane") },
+        { label: "Enable / Hide 書き下し Layer for Text", ...page("CmdOrCtrl+Shift+K"), click: call("toggleDocKakikudashiLayer") },
+        { type: "separator" },
+        { label: "Toggle Library Sidebar", ...page("CmdOrCtrl+Alt+S"), click: call("toggleSidebar") },
+        { label: "Toggle Notes && Comments Panel", ...page("CmdOrCtrl+Alt+N"), click: call("toggleNotesRail") },
+        { label: "Quick Lookup Selected Word", ...page("CmdOrCtrl+D"), click: call("quickLookupActiveSelection") },
+        { label: "Toggle Dictionary Panel", ...page("CmdOrCtrl+Alt+D"), click: call("toggleDictionaryPanel") },
+        { label: "Toggle AI Agent Panel", ...page("CmdOrCtrl+Alt+A"), click: call("toggleAiAgentPanel") },
+        { type: "separator" },
+        { label: "Bigger Text", ...page("CmdOrCtrl+="), click: call("adjustFontSize", "1.5") },
+        { label: "Smaller Text", ...page("CmdOrCtrl+-"), click: call("adjustFontSize", "-1.5") },
+        { label: "Reset Text Sizes", ...page("CmdOrCtrl+0"), click: call("resetAllFontSizes") },
+        { type: "separator" },
+        { role: "togglefullscreen", label: "Toggle Full Screen", accelerator: "F11" }
+      ]
+    },
+    {
+      label: "&Window",
+      submenu: [
+        { role: "minimize" },
+        { label: "Maximize / Restore", click: (_item, win) => { if (win) (win.isMaximized() ? win.unmaximize() : win.maximize()); } }
       ]
     },
     {
@@ -378,8 +443,16 @@ function buildMenu() {
             type: "info",
             title: APP_NAME,
             message: APP_NAME,
-            detail: `Version ${app.getVersion()} (Windows, ${process.arch})\nData folder: ${DATA_DIR}`
+            detail: `Version ${app.getVersion()} (Windows, ${process.arch})\n\nReading, parsing, annotating and translating Classical Japanese texts.\n\nData folder: ${DATA_DIR}`
           })
+        },
+        { type: "separator" },
+        {
+          label: "Troubleshooting",
+          submenu: [
+            { role: "reload", label: "Reload Interface", accelerator: "" },
+            { role: "toggleDevTools", label: "Developer Tools", accelerator: "CmdOrCtrl+Shift+I" }
+          ]
         }
       ]
     }
@@ -475,6 +548,7 @@ function createMainWindow() {
     title: APP_NAME,
     show: false,
     backgroundColor: "#f4efe4",
+    icon: WINDOW_ICON,
     webPreferences: baseWebPreferences()
   };
   if (boundsAreVisible(ws)) {
@@ -553,6 +627,7 @@ function openEditorWindow(stateJson, focus) {
     title: "Sentence Editor",
     show: false,
     backgroundColor: "#f3efe6",
+    icon: WINDOW_ICON,
     webPreferences: baseWebPreferences()
   });
   editorWindow = win;

@@ -161,7 +161,15 @@ Agree the plan with the user before building. Suggested phases, each ending in s
 - Phase 2 built (2026-12-11): native folders (vault, attachments folder, dictionaries) via handle shims over
   `desktop/native-fs.js`; AI keys in `safeStorage` (`desktop/ai-keys.js`); built-in CLI agents
   (`desktop/cli-agents.js`, replaces `local_cli_bridge.py` on Windows). Details in `desktop/README.md`.
-  Not yet: "Show in Explorer" for attachments (web UI still offers .zip download) → phase 3.
+  "Show in Explorer" for attachments was done in phase 3.
+- Phase 3 built (2026-12-11): attachments always stored as files (default `Library Sources\` in the data
+  folder, browser-stored ones moved there), Show in Explorer everywhere the web UI offered a .zip download,
+  Windows menus mirroring the Mac's (shortcuts handled in the page, menus only display them), app icon from
+  the Mac's `AppIcon.icns` (`desktop/scripts/make-icon.js`). Shared fix in both repos: the Sentence Editor
+  placement setting says "Window" (not "Float") where the editor opens in its own window; the top-bar
+  "Export" menu is now "File" (it also imports and backs up); ←/→ in the Sentence Editor window go to the
+  previous/next sentence when the cursor isn't in a box.
+  Test: `desktop/tests/windows-polish.mjs`.
 
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).

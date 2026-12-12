@@ -1815,7 +1815,8 @@
       // ⇧⌘D / Ctrl+Shift+D -> Browser Storage & Snapshots Modal
       if (mod && !alt && shift && (code === "KeyD" || key === "d")) {
         e.preventDefault();
-        renderBrowserStorageModal();
+        if (window.__CJW_DESKTOP__ && window.cjwNative) window.cjwNative.openDataFolder(); // Windows app
+        else renderBrowserStorageModal();
         return;
       }
 
