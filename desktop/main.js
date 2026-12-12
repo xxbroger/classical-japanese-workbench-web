@@ -16,6 +16,7 @@ const path = require("path");
 const { registerNativeFs } = require("./native-fs");
 const { registerAiKeys, resolveHeaders } = require("./ai-keys");
 const { registerCliAgents, cancelAllCliAgents } = require("./cli-agents");
+const updater = require("./updater");
 
 const APP_NAME = "Classical Japanese Workbench";
 const APP_HOST = "workbench";
@@ -493,6 +494,9 @@ function buildMenu() {
           })
         },
         { type: "separator" },
+        { label: "Check for Updates…", click: () => updater.checkFromMenu() },
+        { label: "Receive Test Builds", type: "checkbox", checked: updater.receiveTestBuilds(), click: () => updater.toggleTestBuilds() },
+        { type: "separator" },
         {
           label: "Troubleshooting",
           submenu: [
@@ -809,6 +813,7 @@ app.whenReady().then(async () => {
   registerAiKeys(DATA_DIR);
   registerCliAgents();
   registerEditorWindowIpc();
+  updater.initUpdater({ dataDir: DATA_DIR, mainWindow: () => mainWindow, settingsChanged: buildMenu });
   buildMenu();
   createMainWindow();
 });

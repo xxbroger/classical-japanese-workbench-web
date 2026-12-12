@@ -77,5 +77,22 @@ Phase 5 (installer):
   are packed; `main.js` picks the folders by `app.isPackaged`.
 - `npm.cmd run test:packaged` runs every test against `dist\win-unpacked` (`tests/launch-options.mjs`).
 
+Phase 6 (updates and GitHub builds):
+- `updater.js` mirrors the Mac's `UpdateManager.swift`: checks at launch (every 12 h, hourly with test builds) and
+  from Help → Check for Updates…; Help → Receive Test Builds opts into pre-releases. Only `windows-v<version>`
+  releases with `…-windows-setup.exe` + `.sig` count. The `.sig` (Ed25519 over the installer's SHA-256) must match
+  the Mac's public key (`update-key.js`). Then a hidden PowerShell waits for the app to quit (windows close and
+  save first), runs the installer with `/S --updated --force-run`, which reopens the app. Settings in
+  `update-settings.json` in the data folder. The development copy never checks by itself.
+- `scripts/sign-update.js` writes the `.sig` from the `CJW_SIGNING_KEY` environment variable; refuses a key that
+  doesn't match `update-key.js`.
+- `.github/workflows/windows-test-build.yml`: every push to `main` builds on `windows-latest`, version
+  `<major.minor>.<run number>`, runs `test:packaged`, signs, installs/uninstalls silently as a check, and
+  publishes a pre-release `windows-v<version>` titled "Windows — Classical Japanese Workbench <version> (test
+  build)" in the releases repo (never marked Latest). `windows-release-to-everyone.yml` (manual) turns it into a
+  normal release; it only touches `windows-v` tags.
+- Test: `tests/updater.mjs` (local stand-in for GitHub, throwaway key, dry run; `CJW_UPDATE_*` variables are
+  honoured only by the development copy).
+
 Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents`,
-`windows-polish`, `ocr` in `tests/`.
+`windows-polish`, `ocr`, `updater` in `tests/`.

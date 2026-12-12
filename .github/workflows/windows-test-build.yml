@@ -1,0 +1,121 @@
+# Builds the Windows installer on every push to main and publishes it as a TEST BUILD (a GitHub
+# pre-release tagged windows-v<version>) in the public releases repo shared with the Mac app.
+# Only copies with "Receive Test Builds" turned on are offered it. When a test build is good, run
+# "Windows: release to everyone" (windows-release-to-everyone.yml).
+#
+# Version = <major.minor from desktop/package.json>.<run number>, e.g. 1.1.7.
+#
+# Secrets:
+#   CJW_SIGNING_KEY  the private release key (same as the Mac's); never printed
+#   RELEASES_TOKEN   a fine-grained token with Contents read/write on the releases repo only
+name: Windows test build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'dist/**'
+      - 'scripts/**'
+      - '.github/workflows/windows-release-to-everyone.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-test-build
+  cancel-in-progress: false
+
+env:
+  RELEASES_REPO: xxbroger/classical-japanese-workbench-releases
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Set the version number
+        id: ver
+        run: |
+          MAJMIN="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")"
+          VERSION="$MAJMIN.$GITHUB_RUN_NUMBER"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Windows $VERSION"
+
+      - name: Install build tools
+        run: npm ci
+
+      - name: Download the NDL Lite OCR model
+        run: node scripts/fetch-ocr-model.js
+
+      - name: Build the installer
+        run: npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=${{ steps.ver.outputs.version }}
+
+      - name: Test the packaged app
+        run: npm run test:packaged
+
+      - name: Sign the update
+        env:
+          CJW_SIGNING_KEY: ${{ secrets.CJW_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$CJW_SIGNING_KEY" ] || { echo "::error::The CJW_SIGNING_KEY secret is missing"; exit 1; }
+          EXE="dist/Classical-Japanese-Workbench-${{ steps.ver.outputs.version }}-windows-setup.exe"
+          [ -f "$EXE" ] || { echo "::error::$EXE was not built"; ls dist; exit 1; }
+          node scripts/sign-update.js "$EXE"
+          [ -s "$EXE.sig" ]
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+          ls -l "$EXE" "$EXE.sig"
+
+      - name: Check that the installer installs and the app starts
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path $env:EXE
+          Start-Process -FilePath $exe -ArgumentList '/S' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\classical-japanese-workbench\Classical Japanese Workbench.exe'
+          if (-not (Test-Path $app)) { Write-Error "Not installed at $app"; exit 1 }
+          $v = (Get-Item $app).VersionInfo.ProductVersion
+          Write-Host "Installed $v at $app"
+          if (-not "$v".StartsWith('${{ steps.ver.outputs.version }}')) { Write-Error "Installed version $v"; exit 1 }
+          $un = Join-Path $env:LOCALAPPDATA 'Programs\classical-japanese-workbench\Uninstall Classical Japanese Workbench.exe'
+          if (Test-Path $un) { Start-Process -FilePath $un -ArgumentList '/S' -Wait }
+
+      - name: Write release notes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          {
+            echo "Windows test build — made automatically from the latest changes."
+            echo
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+              git log --no-merges --format='- %s' "$BEFORE..$GITHUB_SHA"
+            else
+              git log --no-merges -1 --format='- %s'
+            fi
+          } | grep -v '\[skip ci\]' > notes.md
+          cat notes.md
+
+      - name: Publish the test build
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::The RELEASES_TOKEN secret is missing"; exit 1; }
+          V="${{ steps.ver.outputs.version }}"
+          gh release create "windows-v$V" "$EXE" "$EXE.sig" \
+            --repo "$RELEASES_REPO" \
+            --prerelease \
+            --latest=false \
+            --title "Windows — Classical Japanese Workbench $V (test build)" \
+            --notes-file notes.md

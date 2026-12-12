@@ -1,0 +1,48 @@
+# Passes a Windows test build on to everyone: marks the GitHub pre-release as a normal release, so every
+# installed Windows copy offers it (not only copies with "Receive Test Builds" turned on).
+# Run it from this repo's Actions tab → "Windows: release to everyone" → Run workflow.
+#
+# Only tags starting with windows-v are touched, so Mac releases in the same repo are never changed.
+# Windows releases are never marked "Latest", so the releases page's Latest stays the Mac's.
+name: "Windows: release to everyone"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Windows test build to release, e.g. 1.1.7 (leave empty for the newest Windows test build)'
+        required: false
+        default: ''
+      notes:
+        description: 'What changed, in a sentence or two for colleagues (optional; replaces the commit list)'
+        required: false
+        default: ''
+
+env:
+  RELEASES_REPO: xxbroger/classical-japanese-workbench-releases
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          WANT: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          if [ -n "$WANT" ]; then
+            V="${WANT#windows-}"; V="${V#v}"
+            TAG="windows-v$V"
+          else
+            TAG="$(gh release list --repo "$RELEASES_REPO" --limit 50 --json tagName,isPrerelease \
+                   --jq '[.[] | select(.isPrerelease and (.tagName | startswith("windows-v")))] | .[0].tagName // empty')"
+            [ -n "$TAG" ] || { echo "::error::No Windows test build to release"; exit 1; }
+          fi
+          case "$TAG" in windows-v*) ;; *) echo "::error::Not a Windows release: $TAG"; exit 1 ;; esac
+          V="${TAG#windows-v}"
+          ARGS=(--prerelease=false --latest=false --title "Windows — Classical Japanese Workbench $V")
+          [ -n "$NOTES" ] && ARGS+=(--notes "$NOTES")
+          gh release edit "$TAG" --repo "$RELEASES_REPO" "${ARGS[@]}"
+          echo "Released $TAG to everyone: https://github.com/$RELEASES_REPO/releases/tag/$TAG"

@@ -181,7 +181,12 @@ Agree the plan with the user before building. Suggested phases, each ending in s
   Package name is `classical-japanese-workbench` (= install folder name; don't change it after release).
   `npm.cmd run test:packaged` runs all tests against the packaged app. Not code-signed (SmartScreen warning).
   Colleague guide: `desktop/INSTALL-WINDOWS.md`. It assumes phase 6: Windows releases are **titled starting
-  with "Windows"** (e.g. "Windows 1.1.12") and the app checks for updates itself; keep the two in step.
+  with "Windows"** (e.g. "Windows — Classical Japanese Workbench 1.1.12") and the app checks for updates
+  itself; keep the two in step.
+- Phase 6 built (2026-12-11): `desktop/updater.js` + `desktop/update-key.js` (Mac's public key),
+  `desktop/scripts/sign-update.js`, `.github/workflows/windows-test-build.yml` and
+  `windows-release-to-everyone.yml` (details in `desktop/README.md`). Test: `desktop/tests/updater.mjs`.
+  Secrets: `CJW_SIGNING_KEY` was already set in this repo; `RELEASES_TOKEN` must be added by the user.
 
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).
