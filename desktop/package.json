@@ -27,7 +27,7 @@
   "build": {
     "appId": "com.xxbroger.classical-japanese-workbench",
     "productName": "Classical Japanese Workbench",
-    "copyright": "Classical Japanese Workbench",
+    "copyright": "© 2026 the author of Classical Japanese Workbench. All rights reserved.",
     "directories": {
       "output": "dist",
       "buildResources": "build"

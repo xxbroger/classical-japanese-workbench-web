@@ -224,6 +224,14 @@ hard-wrapped, since GitHub would show the line breaks as spaces). Both are edite
 them together. Keep it in step when features or shortcuts change, and tell the Mac repo's session if
 Mac download details change.
 
+Licence and credits (2026-12-12): the user stays anonymous: the copyright holder is "the author of Classical
+Japanese Workbench" everywhere (never add a personal name). `src/LICENSE.txt` (free to use; no redistribution,
+modification or sale without permission) and `src/THIRD-PARTY-NOTICES.txt` (every bundled component of both
+apps, with MIT and Apache texts) are shared files: identical copies in the Mac repo's `Resources/WebUI/` and, as
+`LICENSE` / `THIRD-PARTY-NOTICES.txt`, in the releases repo. Both apps open them from Help → License and Credits
+(Mac: app menu) and the About window. When a bundled component is added, removed or upgraded, update the notices
+in all three places.
+
 Open items (ask the user before starting any):
 - `desktop/INSTALL-WINDOWS.md` (guide for colleagues) can be shared now.
 - Possible later: Metom as an optional download (§5, phase 4), ARM64 builds, a code-signing certificate

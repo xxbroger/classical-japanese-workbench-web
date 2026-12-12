@@ -29,6 +29,13 @@ if (process.platform === "win32") app.setAppUserModelId("com.xxbroger.classical-
 
 const WEBUI_DIR = app.isPackaged ? path.join(process.resourcesPath, "webui") : path.resolve(__dirname, "..", "src");
 const DATA_DIR = app.getPath("userData");
+
+// Copyright notice and the licence / third-party credits shipped with the interface (src/LICENSE.txt,
+// src/THIRD-PARTY-NOTICES.txt; the Mac app ships the same two files)
+const COPYRIGHT = "© 2026 the author of Classical Japanese Workbench. All rights reserved.";
+function openLegalFiles() {
+  for (const name of ["THIRD-PARTY-NOTICES.txt", "LICENSE.txt"]) shell.openPath(path.join(WEBUI_DIR, name));
+}
 const BACKUPS_DIR = path.join(DATA_DIR, "Backups");
 const STATE_FILE = path.join(DATA_DIR, "workbench_state.json");
 const PREFS_FILE = path.join(DATA_DIR, "preferences.json");
@@ -486,13 +493,21 @@ function buildMenu() {
       submenu: [
         {
           label: `About ${APP_NAME}`,
-          click: () => dialog.showMessageBox(mainWindow, {
-            type: "info",
-            title: APP_NAME,
-            message: APP_NAME,
-            detail: `Version ${app.getVersion()} (Windows, ${process.arch})\n\nReading, parsing, annotating and translating Classical Japanese texts.\n\nData folder: ${DATA_DIR}`
-          })
+          click: async () => {
+            const { response } = await dialog.showMessageBox(mainWindow, {
+              type: "info",
+              title: APP_NAME,
+              message: APP_NAME,
+              detail: `Version ${app.getVersion()} (Windows, ${process.arch})\n\nReading, parsing, annotating and translating Classical Japanese texts.\n\n${COPYRIGHT}\nFree to use; see License and Credits for the terms and for the components by others it includes.\n\nData folder: ${DATA_DIR}`,
+              buttons: ["OK", "License and Credits"],
+              defaultId: 0,
+              cancelId: 0,
+              noLink: true
+            });
+            if (response === 1) openLegalFiles();
+          }
         },
+        { label: "License and Credits", click: () => openLegalFiles() },
         { type: "separator" },
         { label: "Check for Updates…", click: () => updater.checkFromMenu() },
         { label: "Receive Test Builds", type: "checkbox", checked: updater.receiveTestBuilds(), click: () => updater.toggleTestBuilds() },
