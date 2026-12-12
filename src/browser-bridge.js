@@ -1229,16 +1229,19 @@
   // 6. CLIENT-SIDE PDF EXTRACTION VIA PDF.JS (3.11.174, FILE:// SAFE)
   // --------------------------------------------------------------------------
   const PDFJS_VERSION = "3.11.174";
-  const PDFJS_URLS = [
+  // The Windows app ships pdf.js inside the app (served from app://workbench/vendor/pdfjs/),
+  // so PDFs work offline and no code is loaded from the internet.
+  const PDFJS_LOCAL = window.cjwNative ? "./vendor/pdfjs/" : "";
+  const PDFJS_URLS = PDFJS_LOCAL ? [`${PDFJS_LOCAL}build/pdf.min.js`] : [
     `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`,
     `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.js`
   ];
-  const PDFJS_WORKER_URLS = [
+  const PDFJS_WORKER_URLS = PDFJS_LOCAL ? [`${PDFJS_LOCAL}build/pdf.worker.min.js`] : [
     `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.worker.min.js`,
     `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.js`
   ];
-  const PDFJS_CMAP_URL = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/cmaps/`;
-  const PDFJS_FONTS_URL = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/standard_fonts/`;
+  const PDFJS_CMAP_URL = PDFJS_LOCAL ? `${PDFJS_LOCAL}cmaps/` : `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/cmaps/`;
+  const PDFJS_FONTS_URL = PDFJS_LOCAL ? `${PDFJS_LOCAL}standard_fonts/` : `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/standard_fonts/`;
 
   let pdfJsReadyPromise = null;
   let pdfWorkerBlobUrl = null;
@@ -1280,6 +1283,12 @@
         );
       }
 
+      if (PDFJS_LOCAL) {
+        // Windows app: the worker is same-origin already
+        pdfWorkerBlobUrl = new URL(PDFJS_WORKER_URLS[0], location.href).href;
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerBlobUrl;
+        return window.pdfjsLib;
+      }
       // Create same-origin Blob worker so `file://` origin never throws a cross-origin Worker SecurityError
       for (const wUrl of PDFJS_WORKER_URLS) {
         try {

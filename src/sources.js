@@ -1513,9 +1513,9 @@ function renderModelLoadPromptInPopover(pop, engine) {
     </div>
     <div class="sv-pop-engine-bar">${buildInspectEngineSegmentedHtml(engine, true)}</div>
     <div class="sv-metom-install-body">
-      <p>The crop reader runs entirely in your browser, but the model file isn't loaded yet. Choose
+      <p>${window.__CJW_DESKTOP__ ? "The crop reader runs on your computer" : "The crop reader runs entirely in your browser"}, but the model file isn't loaded yet. Choose
       ${isV3 ? "<code>koten-parseq-custom-v3.onnx</code> (~38 MB)" : "<code>parseq-ndl-32x384-tiny-10.onnx</code> (~42 MB, from ndlkotenocr-lite)"}
-      once — it is kept in this browser for next time. You can select both files together.</p>
+      once — it is kept ${window.__CJW_DESKTOP__ ? "by the app" : "in this browser"} for next time.${window.__CJW_DESKTOP__ ? "" : " You can select both files together."}</p>
       <button type="button" class="btn active" style="width:100%;" id="svModelLoadBtn" onclick="loadCropModelFiles(true)">Choose .onnx Model File(s)…</button>
     </div>
   `;
@@ -1548,7 +1548,7 @@ window.loadCropModelFiles = async function(fromPopover) {
 };
 
 window.removeCropModel = async function(modelId) {
-  if (!confirm(`Remove the ${modelId === "v3" ? "Custom v3" : "NDL Lite"} model from this browser? You can load it again any time.`)) return;
+  if (!confirm(`Remove the ${modelId === "v3" ? "Custom v3" : "NDL Lite"} model from ${window.__CJW_DESKTOP__ ? "the app" : "this browser"}? You can load it again any time.${window.__CJW_DESKTOP__ && modelId === "ndl_base" ? " The NDL Lite model that comes with the app will be used instead." : ""}`)) return;
   try {
     const st = await nativeBridge.invoke("parseqRemoveModel", { id: modelId });
     if (st && st.parseq) sourceViewerState.metomStatus = st;
@@ -2521,7 +2521,9 @@ window.buildSourceLibrarySettingsSectionHtml = function() {
           <div class="settings-card-sub">${sub}${ready && meta ? ` · <code>${escapeHtml(meta.name || "")}</code> (${escapeHtml(meta.sizeText || "")})` : ""}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;">
-          ${ready
+          ${ready && meta && meta.builtIn
+            ? `<span class="ai-key-pill is-ok">Built in</span>`
+            : ready
             ? `<span class="ai-key-pill is-ok">Ready</span><button type="button" class="btn btn-sm" onclick="removeCropModel('${id}')">Remove</button>`
             : `<span class="ai-key-pill">Not loaded</span>`}
         </div>
@@ -2599,7 +2601,9 @@ window.buildSourceLibrarySettingsSectionHtml = function() {
       <div class="settings-card-row" style="gap:12px;">
         <div style="min-width:0;flex:1;">
           <strong>Default 🔍 Inspect Crop Model</strong>
-          <div class="settings-card-sub">Model used when you drag a box in the Attachments Viewer (switch live in the Inspect banner or result popover). Runs on your computer via onnxruntime-web — the engine downloads once from a CDN; your images never leave the browser.</div>
+          <div class="settings-card-sub">Model used when you drag a box in the Attachments Viewer (switch live in the Inspect banner or result popover). ${window.__CJW_DESKTOP__
+            ? "Runs on your computer; your images never leave it. NDL Lite comes with the app; Custom v3 is loaded from its .onnx file."
+            : "Runs on your computer via onnxruntime-web — the engine downloads once from a CDN; your images never leave the browser."}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;">
           <select class="sv-wit-select" style="min-width:170px;" onchange="setSourceInspectEngine(this.value, false)">

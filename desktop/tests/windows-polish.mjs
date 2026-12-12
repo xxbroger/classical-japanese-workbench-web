@@ -51,18 +51,26 @@ async function quit(app) {
   await exited;
 }
 
-// Runs fn(db) against the attachments IndexedDB the browser code used before
-const withAttachDb = (page, body) => page.evaluate(async (code) => {
+// Runs a named step against the attachments IndexedDB the browser code used before
+// (named steps, not code strings: the app's security policy forbids running strings as code)
+const withAttachDb = (page, step) => page.evaluate(async (step) => {
   const db = await new Promise((res, rej) => {
     const r = indexedDB.open("CJW_Web_Attachments_DB_v1", 2);
     r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("files")) d.createObjectStore("files", { keyPath: "path" }); if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta", { keyPath: "key" }); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
   const tx = (store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode); const out = fn(t.objectStore(store)); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); });
-  const result = await (new Function("db", "tx", `return (async () => { ${code} })();`))(db, tx);
+  let result;
+  if (step === "seedOldAttachment") {
+    await tx("meta", "readwrite", s => s.put({ key: "storageMode", value: "browser" }));
+    const blob = new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type: "image/png" });
+    await tx("files", "readwrite", s => s.put({ path: "Old Folder/Old Text/scan.png", blob, name: "scan.png", type: "image/png", size: blob.size, addedAt: Date.now() }));
+  } else if (step === "countFiles") {
+    result = await tx("files", "readonly", s => s.count());
+  }
   db.close();
   return result;
-}, body);
+}, step);
 
 try {
   // ---- First start: attachments go to Library Sources in the data folder ----
@@ -72,11 +80,7 @@ try {
   check(String(info.rootPath).toLowerCase() === sourcesDir.toLowerCase() && fs.existsSync(sourcesDir), "…the Library Sources folder in the data folder", info.rootPath);
 
   // Pretend an earlier version kept one attachment in browser storage
-  await withAttachDb(page, `
-    await tx("meta", "readwrite", s => s.put({ key: "storageMode", value: "browser" }));
-    const blob = new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type: "image/png" });
-    await tx("files", "readwrite", s => s.put({ path: "Old Folder/Old Text/scan.png", blob, name: "scan.png", type: "image/png", size: blob.size, addedAt: Date.now() }));
-  `);
+  await withAttachDb(page, "seedOldAttachment");
   await quit(app);
 
   // ---- Next start: that file is moved into the folder ------------------------
@@ -84,7 +88,7 @@ try {
   info = await page.evaluate(() => nativeBridge.invoke("sourceGetLibraryInfo"));
   const moved = path.join(sourcesDir, "Old Folder", "Old Text", "scan.png");
   check(info.storageMode === "folder" && fs.existsSync(moved) && fs.statSync(moved).size === 7, "attachment from browser storage moved into Library Sources", path.relative(dataDir, moved));
-  const left = await withAttachDb(page, `return (await tx("files", "readonly", s => s.count()));`);
+  const left = await withAttachDb(page, "countFiles");
   check(left === 0, "…and removed from browser storage", `${left} left`);
 
   // ---- Attach an image: it is saved as a file -------------------------------

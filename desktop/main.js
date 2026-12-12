@@ -94,23 +94,64 @@ function injectDesktopScripts(html, isEditorWindow) {
   return out;
 }
 
+// Libraries and the OCR model shipped inside the app, served under app://workbench/vendor/…
+// so nothing is loaded from the internet (the browser edition used CDNs).
+const VENDOR_DIRS = {
+  pdfjs: path.join(__dirname, "node_modules", "pdfjs-dist"),
+  ort: path.join(__dirname, "node_modules", "onnxruntime-web", "dist"),
+  models: path.join(__dirname, "models")
+};
+
+// Content Security Policy for the interface: scripts only from the app itself (no CDNs or
+// remote code), WebAssembly allowed for the OCR engine. Network requests stay open because
+// AI providers and local servers (Ollama etc.) are reached from the page.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' data: blob:",
+  "frame-src 'self' about: data: blob:",
+  "connect-src 'self' data: blob: https: http:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'"
+].join("; ");
+
+function resolveAppPath(rel) {
+  const m = /^\/vendor\/([^/]+)(\/.*)$/.exec(rel);
+  const root = m ? (Object.prototype.hasOwnProperty.call(VENDOR_DIRS, m[1]) ? VENDOR_DIRS[m[1]] : null) : WEBUI_DIR;
+  if (!root) return null;
+  const filePath = path.resolve(root, "." + (m ? m[2] : rel));
+  if (filePath !== root && !filePath.startsWith(root + path.sep)) return null;
+  return filePath;
+}
+
 async function handleAppRequest(request) {
   const url = new URL(request.url);
   if (url.host !== APP_HOST) return new Response("Not found", { status: 404 });
   let rel = decodeURIComponent(url.pathname);
   if (rel === "/" || rel === "") rel = "/index.html";
-  const filePath = path.resolve(WEBUI_DIR, "." + rel);
-  if (filePath !== WEBUI_DIR && !filePath.startsWith(WEBUI_DIR + path.sep)) {
-    return new Response("Forbidden", { status: 403 });
-  }
+  const filePath = resolveAppPath(rel);
+  if (!filePath) return new Response("Forbidden", { status: 403 });
   try {
     const ext = path.extname(filePath).toLowerCase();
     const headers = { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "no-cache" };
-    if (path.basename(filePath).toLowerCase() === "index.html") {
+    if (path.dirname(filePath) === WEBUI_DIR && path.basename(filePath).toLowerCase() === "index.html") {
       const html = await fsp.readFile(filePath, "utf8");
+      headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY;
       return new Response(injectDesktopScripts(html, url.searchParams.get("window") === "editor"), { status: 200, headers });
     }
+    if (request.method === "HEAD") {
+      const st = await fsp.stat(filePath);
+      if (!st.isFile()) throw new Error("not a file");
+      headers["Content-Length"] = String(st.size);
+      return new Response(null, { status: 200, headers });
+    }
     const data = await fsp.readFile(filePath);
+    headers["Content-Length"] = String(data.length);
     return new Response(data, { status: 200, headers });
   } catch (err) {
     return new Response("Not found", { status: 404 });

@@ -6,12 +6,19 @@
   "private": true,
   "main": "main.js",
   "scripts": {
+    "fetch-model": "node scripts/fetch-ocr-model.js",
+    "prestart": "node scripts/fetch-ocr-model.js",
     "start": "electron .",
-    "test": "node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs",
+    "pretest": "node scripts/fetch-ocr-model.js",
+    "test": "node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs && node tests/ocr.mjs",
     "test:editor": "node tests/editor-window.mjs"
   },
   "devDependencies": {
     "electron": "45.7.0",
     "playwright": "1.66.0"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1",
+    "pdfjs-dist": "3.11.174"
   }
 }

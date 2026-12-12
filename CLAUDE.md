@@ -170,6 +170,12 @@ Agree the plan with the user before building. Suggested phases, each ending in s
   "Export" menu is now "File" (it also imports and backs up); ←/→ in the Sentence Editor window go to the
   previous/next sentence when the cursor isn't in a box.
   Test: `desktop/tests/windows-polish.mjs`.
+- Phase 4 built (2026-12-11): crop OCR and PDFs work offline. pdf.js, onnxruntime-web and the official NDL Lite
+  PARSeq model ship inside the app (`app://workbench/vendor/…`; the model is downloaded at build time by
+  `desktop/scripts/fetch-ocr-model.js`, pinned commit + SHA-256, not committed). `index.html` gets a
+  Content-Security-Policy (no remote scripts, no eval). Custom v3 stays "Load .onnx Model(s)…". Windows-only
+  changes (browser-bridge.js, attachments-browser.js, sources.js wording); nothing to port to the Mac.
+  Test: `desktop/tests/ocr.mjs`.
 
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).

@@ -6,7 +6,7 @@ Double-click `Start Workbench.cmd`, or in PowerShell (plain `npm` may be blocked
 
 ```powershell
 cd desktop
-npm.cmd install # first time only: downloads Electron into desktop\node_modules
+npm.cmd install # first time only: downloads Electron, pdf.js and onnxruntime into desktop\node_modules
 npm.cmd start   # runs the app
 npm.cmd test    # automated check (uses a throwaway data folder, never your real one)
 ```
@@ -25,7 +25,7 @@ main copy; browser storage is the fallback.
 `loadBootData` / `saveState` / `savePrefs` (file + daily backups, flushed before the window closes),
 `backupCorruptState`, `createPreImportBackup`, `exportFile` (Windows Save dialog). Requests from the page to
 other sites (AI providers, Ollama, local CLI bridge) go through the main process (`net.fetch`), so CORS
-doesn't apply; the pdf.js / onnxruntime CDNs load directly. OCR still runs on the browser code (phase 4).
+doesn't apply. pdf.js and onnxruntime ship inside the app (phase 4).
 
 Phase 2:
 - `native-fs.js` + "Native folders and files" in `electron-bridge.js`: the vault, attachments-folder and
@@ -55,5 +55,16 @@ Phase 3:
 - Icon: `build\icon.ico` / `icon.png`, made from the Mac's `AppIcon.icns` by `scripts\make-icon.js`
   (`npx.cmd electron scripts\make-icon.js`).
 
+Phase 4:
+- Nothing is loaded from the internet. `main.js` serves `app://workbench/vendor/pdfjs/` (`pdfjs-dist` 3.11.174),
+  `vendor/ort/` (`onnxruntime-web` 1.31.1, single-threaded WASM) and `vendor/models/` (`desktop/models/`), and
+  sends a Content-Security-Policy with `index.html`: scripts only from the app (`'unsafe-inline'` stays for the
+  interface's inline handlers), `'wasm-unsafe-eval'` for the OCR engine, no `eval`/`new Function`.
+- The official NDL古典籍OCR-Lite PARSeq model is built in: `scripts\fetch-ocr-model.js` (runs before
+  `npm start` / `npm test`) downloads `parseq-ndl-32x384-tiny-10.onnx` and its CC BY 4.0 `LICENCE` from
+  ndl-lab/ndlkotenocr-lite at a pinned commit, checked by SHA-256, into `models\ndlkotenocr-lite\` (not in git).
+  `attachments-browser.js` uses it when the user hasn't loaded their own; Settings shows it as "Built in".
+  Custom v3 is still loaded with "Load .onnx Model(s)…" (kept in browser storage), never bundled.
+
 Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents`,
-`windows-polish` in `tests/`.
+`windows-polish`, `ocr` in `tests/`.

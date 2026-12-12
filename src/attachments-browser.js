@@ -23,10 +23,16 @@
   const ATTACH_DB_NAME = "CJW_Web_Attachments_DB_v1";
   const CROP_OCR_DB_NAME = "CJW_Web_CropOCR_DB_v1";
   const ORT_VERSION = "1.31.1";
-  const ORT_BASE_URLS = [
+  // The Windows app ships the OCR engine and the official NDL Lite model inside the app
+  const IS_DESKTOP_APP = Boolean(window.cjwNative);
+  const ORT_BASE_URLS = IS_DESKTOP_APP ? [new URL("./vendor/ort/", location.href).href] : [
     `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`,
     `https://unpkg.com/onnxruntime-web@${ORT_VERSION}/dist/`
   ];
+  const BUILTIN_NDL_MODEL = IS_DESKTOP_APP ? {
+    url: new URL("./vendor/models/ndlkotenocr-lite/parseq-ndl-32x384-tiny-10.onnx", location.href).href,
+    name: "parseq-ndl-32x384-tiny-10.onnx"
+  } : null;
   const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif|avif)$/i;
   const MIME_BY_EXT = {
     pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
@@ -1426,7 +1432,9 @@
         }
       }
       ortPromise = null;
-      throw new Error("Could not load the in-browser AI runtime (onnxruntime-web). Check your internet connection the first time you use 🔍 Inspect." + (lastErr ? ` (${lastErr.message})` : ""));
+      throw new Error((IS_DESKTOP_APP
+        ? "Could not start the OCR engine that comes with the app. Reinstalling the app should fix this."
+        : "Could not load the in-browser AI runtime (onnxruntime-web). Check your internet connection the first time you use 🔍 Inspect.") + (lastErr ? ` (${lastErr.message})` : ""));
     })();
     return ortPromise;
   }
@@ -1455,8 +1463,25 @@
     }
   }
 
+  // Windows app: the official NDL Lite model is built in (a model the user loaded still takes precedence)
+  let builtinNdlMetaPromise = null;
+  function builtinNdlMeta() {
+    if (!BUILTIN_NDL_MODEL) return Promise.resolve(null);
+    if (!builtinNdlMetaPromise) {
+      builtinNdlMetaPromise = fetch(BUILTIN_NDL_MODEL.url, { method: "HEAD" }).then(r => {
+        if (!r.ok) return null;
+        const size = Number(r.headers.get("content-length")) || 0;
+        const fmt = bridgeHelpers().formatBytes || ((n) => `${n} B`);
+        return { name: BUILTIN_NDL_MODEL.name, size, sizeText: size ? fmt(size) : "", height: 32, width: 384, builtIn: true };
+      }).catch(() => null);
+      builtinNdlMetaPromise.then(m => { if (!m) builtinNdlMetaPromise = null; });
+    }
+    return builtinNdlMetaPromise;
+  }
+
   async function cropStatus() {
-    const [v3, ndl] = await Promise.all([modelMeta("v3"), modelMeta("ndl_base")]);
+    const [v3, ndlLoaded, ndlBuiltin] = await Promise.all([modelMeta("v3"), modelMeta("ndl_base"), builtinNdlMeta()]);
+    const ndl = ndlLoaded || ndlBuiltin;
     let saved = 0;
     try { saved = await pairCount(); } catch (_) {}
     return {
@@ -1465,6 +1490,7 @@
       browser: true,
       metomDir: "",
       message: "Metom is available in the Mac app only.",
+      desktop: IS_DESKTOP_APP,
       parseq: {
         v3Available: Boolean(v3),
         ndlBaseAvailable: Boolean(ndl),
@@ -1528,9 +1554,17 @@
     if (engineCache.has(id)) return engineCache.get(id);
     const p = (async () => {
       const rec = await modelGet(id);
-      if (!rec || !rec.blob) return null;
+      let bytes = null;
+      if (rec && rec.blob) {
+        bytes = new Uint8Array(await rec.blob.arrayBuffer());
+      } else if (id === "ndl_base" && BUILTIN_NDL_MODEL) {
+        const resp = await fetch(BUILTIN_NDL_MODEL.url);
+        if (!resp.ok) return null;
+        bytes = new Uint8Array(await resp.arrayBuffer());
+      } else {
+        return null;
+      }
       const ort = await ensureOrt();
-      const bytes = new Uint8Array(await rec.blob.arrayBuffer());
       const charlist = Array.from(window.CJW_NDLMOJI_CHARSET || "");
       if (charlist.length !== 7141) throw new Error("PARSeq charset is missing or incomplete.");
       return window.CJWParseqCore.createEngine(ort, bytes, charlist);

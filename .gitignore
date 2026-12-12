@@ -16,3 +16,4 @@ workbench_state*.json
 desktop/node_modules/
 desktop/dist/
 desktop/test-output/
+desktop/models/
