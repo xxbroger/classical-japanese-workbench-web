@@ -227,8 +227,10 @@ the user anonymous). The Mac install steps must match the Mac's `Resources/Packa
 `xattr -dr com.apple.quarantine …`, not "Open Anyway", which can leave the OCR tools blocked). Keep both pages in
 step when features, shortcuts or install steps change. The pages are published straight to the releases repo
 with `gh api -X PUT repos/…/contents/<file>` (no clone needed; pass the current `sha` when replacing).
-The Windows releases (`windows-v…`) are never marked Latest; Latest stays the Mac's, and the README's Mac link
-uses `/releases/latest`.
+The Windows releases (`windows-v…`) are never marked Latest; Latest stays the Mac's. The README's Mac link is
+the Mac's own permanent link, `…/releases/download/mac-latest/Classical-Japanese-Workbench-mac.dmg` (refreshed by
+the Mac repo's `release.sh`; Mac core test builds have no disk image, so `/releases/latest` can't be used for new
+users). Leave `mac-latest` alone from here, as the Mac side leaves `windows-latest` alone.
 
 Licence and credits (updated 2026-12-13, when both source repos became public): the software is open source
 under the **MIT License**; the user stays anonymous, so the copyright holder is "the author of Classical Japanese

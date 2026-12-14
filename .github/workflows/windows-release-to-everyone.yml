@@ -71,7 +71,7 @@ jobs:
 
           What's new in $V: https://github.com/$RELEASES_REPO/releases/tag/$TAG
 
-          After installing, the app keeps itself up to date. (The Mac version is under Latest.)"
+          After installing, the app keeps itself up to date. (The Mac version is under \"Mac — download the newest version\".)"
           if gh release view "$LINK_TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
             gh release edit "$LINK_TAG" --repo "$RELEASES_REPO" --prerelease=false --latest=false \
               --title "Windows — download the newest version" --notes "$BODY"
