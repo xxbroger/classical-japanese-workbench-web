@@ -20,8 +20,8 @@ their side (GitHub settings, installers, secrets).
 
 | What | Where | Notes |
 |---|---|---|
-| **This repo**: the Windows app (built on the former web edition) | private `xxbroger/classical-japanese-workbench-web` (on the Mac: `~/Classical Japanese Workbench Web App/`) | `src/` = the interface (shared with the Mac). `desktop/` = the Windows app. `dist/` = last browser builds (frozen, not maintained). |
-| **Mac app** (reference, and the other half of every shared change) | private `xxbroger/classical-japanese-workbench` (on the Mac: `~/Classical Japanese Workbench Local/`) | Swift/AppKit around a WKWebView. Its interface lives in `Resources/WebUI/`. Read its `CLAUDE.md` and ` HANDOFF.md` (leading space in the name). |
+| **This repo**: the Windows app (built on the former web edition) | public `xxbroger/classical-japanese-workbench-web` (on the Mac: `~/Classical Japanese Workbench Web App/`) | `src/` = the interface (shared with the Mac). `desktop/` = the Windows app. `dist/` (former browser builds) was removed from the repo and its history on 2026-12-13. |
+| **Mac app** (reference, and the other half of every shared change) | public `xxbroger/classical-japanese-workbench` (on the Mac: `~/Classical Japanese Workbench Local/`) | Swift/AppKit around a WKWebView. Its interface lives in `Resources/WebUI/`. Read its `CLAUDE.md` and ` HANDOFF.md` (leading space in the name). |
 | **Public downloads and updates**, shared by Mac and Windows | public `xxbroger/classical-japanese-workbench-releases` | Mac releases are tagged `v1.1.3` etc. **Windows releases must be tagged `windows-v<version>`** (see §6). |
 
 Clone the Mac repo next to this one (`..\classical-japanese-workbench`) for reference: its Swift files
@@ -230,17 +230,25 @@ with `gh api -X PUT repos/…/contents/<file>` (no clone needed; pass the curren
 The Windows releases (`windows-v…`) are never marked Latest; Latest stays the Mac's, and the README's Mac link
 uses `/releases/latest`.
 
-Licence and credits (2026-12-12): the user stays anonymous: the copyright holder is "the author of Classical
-Japanese Workbench" everywhere (never add a personal name). `src/LICENSE.txt` (free to use; no redistribution,
-modification or sale without permission) and `src/THIRD-PARTY-NOTICES.txt` (every bundled component of both
-apps, with MIT and Apache texts) are shared files: identical copies in the Mac repo's `Resources/WebUI/` and, as
-`LICENSE` / `THIRD-PARTY-NOTICES.txt`, in the releases repo. Both apps open them from Help → License and Credits
-(Mac: app menu) and the About window. When a bundled component is added, removed or upgraded, update the notices
-in all three places. The copyright line also sits in `desktop/package.json` (`build.copyright`, shown in the .exe's
-file details), `desktop/main.js` (`COPYRIGHT`), the Mac's `Info.plist` (`NSHumanReadableCopyright`) and the Mac
-DMG's `READ ME FIRST.txt`. Same commit in the Mac repo: its About panel now shows the real version from
-`Info.plist` (it said "1.0.0"). Those Swift changes were written on Windows and only compiled by the Mac's GitHub
-test build.
+Licence and credits (updated 2026-12-13, when both source repos became public): the software is open source
+under the **MIT License**; the user stays anonymous, so the copyright holder is "the author of Classical Japanese
+Workbench" everywhere (never add a personal name). Root `LICENSE` and `src/LICENSE.txt` (MIT text) and
+`src/THIRD-PARTY-NOTICES.txt` (every bundled component of both apps with MIT and Apache texts, plus the sample
+texts' sources; sample transcriptions/translations are CC BY-SA 4.0) are shared files: identical copies in the Mac
+repo (root `LICENSE`, `Resources/WebUI/`) and, as `LICENSE` / `THIRD-PARTY-NOTICES.txt`, in the releases repo. Both
+apps open them from Help → License and Credits (Mac: app menu) and the About window. When a bundled component is
+added, removed or upgraded, update the notices in all three places. The copyright line ("… MIT License.") also sits
+in `desktop/package.json` (`build.copyright`), `desktop/main.js` (`COPYRIGHT` and the About text), the Mac's
+`Info.plist`, `AppDelegate.swift` and the Mac DMG's `READ ME FIRST.txt`. `CITATION.cff` drives GitHub's "Cite this
+repository".
+
+Anonymity in a public repo: commit as `the author of Classical Japanese Workbench
+<358550564+xxbroger@users.noreply.github.com>` (set `git config user.name/user.email` in every clone). Never write
+the user's name, home-folder paths (`/Users/<name>/…`, `C:\Users\<name>\…`), cloud-folder names or affiliation
+into files, sample data, commit messages or notes: use `~/…` or `%USERPROFILE%\…`. The history was rewritten on
+2026-12-13 to remove these, and `src/share-sample.json` (it contained the user's name and quoted modern
+commentaries) and `dist/` were removed from it. Everything in `src/` ships inside the Windows installer, so keep
+personal or third-party material out of `src/`.
 
 Open items (ask the user before starting any):
 - `desktop/INSTALL-WINDOWS.md` (guide for colleagues) can be shared now.

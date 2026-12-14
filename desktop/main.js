@@ -32,7 +32,7 @@ const DATA_DIR = app.getPath("userData");
 
 // Copyright notice and the licence / third-party credits shipped with the interface (src/LICENSE.txt,
 // src/THIRD-PARTY-NOTICES.txt; the Mac app ships the same two files)
-const COPYRIGHT = "© 2026 the author of Classical Japanese Workbench. All rights reserved.";
+const COPYRIGHT = "© 2026 the author of Classical Japanese Workbench. MIT License.";
 function openLegalFiles() {
   for (const name of ["THIRD-PARTY-NOTICES.txt", "LICENSE.txt"]) shell.openPath(path.join(WEBUI_DIR, name));
 }
@@ -498,7 +498,7 @@ function buildMenu() {
               type: "info",
               title: APP_NAME,
               message: APP_NAME,
-              detail: `Version ${app.getVersion()} (Windows, ${process.arch})\n\nReading, parsing, annotating and translating Classical Japanese texts.\n\n${COPYRIGHT}\nFree to use; see License and Credits for the terms and for the components by others it includes.\n\nData folder: ${DATA_DIR}`,
+              detail: `Version ${app.getVersion()} (Windows, ${process.arch})\n\nReading, parsing, annotating and translating Classical Japanese texts.\n\n${COPYRIGHT}\nOpen source under the MIT License; see License and Credits for the terms and for the components by others it includes.\n\nData folder: ${DATA_DIR}`,
               buttons: ["OK", "License and Credits"],
               defaultId: 0,
               cancelId: 0,
