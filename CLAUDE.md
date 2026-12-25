@@ -189,7 +189,9 @@ Agree the plan with the user before building. Suggested phases, each ending in s
   itself; keep the two in step.
 - Phase 6 built (2026-12-11): `desktop/updater.js` + `desktop/update-key.js` (Mac's public key),
   `desktop/scripts/sign-update.js`, `.github/workflows/windows-test-build.yml` and
-  `windows-release-to-everyone.yml` (details in `desktop/README.md`). Test: `desktop/tests/updater.mjs`.
+  `windows-release-to-everyone.yml` (details in `desktop/README.md`). Test: `desktop/tests/updater.mjs`,
+  and `desktop/tests/update-install.mjs` (a real update, on GitHub's machine). Update and Restart never worked before
+  1.1.6 (2026-12-25): anyone on an older version must install once by hand from the download link.
   Secrets: `CJW_SIGNING_KEY` was already set in this repo; `RELEASES_TOKEN` must be added by the user.
 - Mac 1.2.5 brought over (2026-12-25; approved for a test build, not yet released to everyone):
   - **Memo pages** (`memos.js`, `doc.memos`): private notes under a text, left out of exports unless ticked. Any

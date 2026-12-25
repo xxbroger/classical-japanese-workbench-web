@@ -1,9 +1,11 @@
 // Phase 6: the updater. A local stand-in for GitHub serves a mix of Mac and Windows releases, signed
 // with a throwaway key; the app must pick the right one, ask, refuse a bad signature, and hand a
-// verified installer over (dry run: nothing is installed).
+// verified installer over: a harmless stand-in program that notes how it was started. (A real installer:
+// tests/update-install.mjs.)
 // Run from desktop\:  node tests/updater.mjs
 import { _electron as electron } from "playwright";
 import crypto from "node:crypto";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -17,7 +19,7 @@ const appDir = path.resolve(here, "..");
 const { RELEASES_REPO, PUBLIC_KEY, verifyFile } = require("../update-key.js");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cjw-update-test-"));
 const dataDir = path.join(tmp, "data");
-const dryRunFile = path.join(tmp, "dry-run.json");
+const ranFile = path.join(tmp, "installer-ran.txt");
 let failures = 0;
 
 function check(ok, label, extra = "") {
@@ -30,14 +32,29 @@ const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
 const testPub = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
 const sign = (buf) => crypto.sign(null, crypto.createHash("sha256").update(buf).digest(), privateKey).toString("base64");
 const files = new Map();
-function addInstaller(version, { badSig = false, noSig = false } = {}) {
+function addInstaller(version, { badSig = false, noSig = false, body = crypto.randomBytes(3 * 1024 * 1024 + 17) } = {}) {
   const name = `Classical-Japanese-Workbench-${version}-windows-setup.exe`;
-  const body = crypto.randomBytes(3 * 1024 * 1024 + 17);
   files.set(name, body);
   if (!noSig) files.set(name + ".sig", Buffer.from(badSig ? sign(crypto.randomBytes(10)) : sign(body)));
   return name;
 }
 let corruptNext = false;
+
+// The stand-in "installer": notes its arguments, whether the library was already saved, and that it is
+// still running after the app has gone
+const fakeInstaller = (() => {
+  const src = path.join(tmp, "fake.cs"), exe = path.join(tmp, "fake.exe");
+  fs.writeFileSync(src, `using System; using System.IO; using System.Threading; using System.Diagnostics;
+class P { static void Main(string[] a) {
+  string o = Environment.GetEnvironmentVariable("CJW_TEST_RAN_FILE");
+  string state = Path.Combine(Environment.GetEnvironmentVariable("CJW_USER_DATA_DIR"), "workbench_state.json");
+  File.WriteAllText(o, string.Join(" ", a) + "\\n" + Process.GetCurrentProcess().MainModule.FileName + "\\n" + (File.ReadAllText(state).Contains("Saved before updating") ? "saved" : "NOT SAVED") + "\\n");
+  Thread.Sleep(3000);
+  File.AppendAllText(o, "survived\\n");
+} }`);
+  execFileSync(path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:winexe", "/out:" + exe, src]);
+  return fs.readFileSync(exe);
+})();
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
@@ -71,7 +88,7 @@ const server = http.createServer((req, res) => {
 
 addInstaller("1.2.0");
 addInstaller("1.1.8", { noSig: true });
-addInstaller("1.1.7");
+addInstaller("1.1.7", { body: fakeInstaller });
 addInstaller("1.1.5");
 addInstaller("1.0.9");
 await new Promise(r => server.listen(0, "127.0.0.1", r));
@@ -85,7 +102,6 @@ await new Promise(r => server.listen(0, "127.0.0.1", r));
   }
   const f = path.join(tmp, "x.exe");
   fs.writeFileSync(f, crypto.randomBytes(1000));
-  const { spawnSync } = await import("node:child_process");
   const privRaw = privateKey.export({ format: "der", type: "pkcs8" }).subarray(-32).toString("base64");
   const r = spawnSync(process.execPath, [path.join(appDir, "scripts", "sign-update.js"), f], { env: { ...process.env, CJW_SIGNING_KEY: privRaw }, encoding: "utf8" });
   check(r.status !== 0 && /doesn't match/.test(r.stderr) && !fs.existsSync(f + ".sig"), "signing script refuses a key that doesn't match the app's", r.stderr.trim());
@@ -106,7 +122,7 @@ const app = await electron.launch({
     CJW_UPDATE_API: `http://127.0.0.1:${server.address().port}`,
     CJW_UPDATE_PUBLIC_KEY: testPub,
     CJW_UPDATE_CURRENT_VERSION: "1.1.0",
-    CJW_UPDATE_DRY_RUN_FILE: dryRunFile
+    CJW_TEST_RAN_FILE: ranFile
   }
 });
 const exited = new Promise(r => app.process().once("exit", r));
@@ -174,7 +190,7 @@ try {
   await run("check-user");
   d = await dialogs();
   check(d.some(x => /not installed/.test(x.message) && /could not be verified/.test(x.detail)), "a damaged download is refused", d.map(x => x.message).join(" / "));
-  check(!fs.existsSync(dryRunFile), "…and nothing is run");
+  check(!fs.existsSync(ranFile), "…and nothing is run");
   corruptNext = false;
 
   // A good download is handed to the installer, then the app saves and quits
@@ -183,14 +199,15 @@ try {
   await run("check-user");
   const code = await Promise.race([exited.then(() => "exited"), new Promise(r => setTimeout(() => r("still running"), 15000))]);
   check(code === "exited", "after a verified download the app closes for the installer");
-  const dry = fs.existsSync(dryRunFile) ? JSON.parse(fs.readFileSync(dryRunFile, "utf8")) : null;
-  check(dry && path.basename(dry.exeFile) === "Classical-Japanese-Workbench-1.1.7-windows-setup.exe" && fs.existsSync(dry.exeFile)
-    && Buffer.compare(fs.readFileSync(dry.exeFile), files.get("Classical-Japanese-Workbench-1.1.7-windows-setup.exe")) === 0,
-    "the installer handed over is the verified 1.1.7 download");
-  check(dry && /'\/S','--updated','--force-run'/.test(dry.script) && /Wait-Process/.test(dry.script) && !dry.script.includes(dry.exeFile), "it runs silently after the app has quit, reopens the app, and paths aren't pasted into the command");
+  for (let i = 0; i < 100 && !(fs.existsSync(ranFile) && fs.readFileSync(ranFile, "utf8").includes("survived")); i++) await new Promise(r => setTimeout(r, 100));
+  const ran = fs.existsSync(ranFile) ? fs.readFileSync(ranFile, "utf8").trim().split("\n") : [];
+  check(/cjw-update-.*Classical-Japanese-Workbench-1\.1\.7-windows-setup\.exe$/.test(ran[1] || ""), "the verified 1.1.7 installer really runs", ran.join(" | "));
+  check(ran[0] === "/S --updated --force-run", "…silently, and told to reopen the app");
+  check(ran[2] === "saved", "…only once the library is saved");
+  check(ran[3] === "survived", "…and it keeps running after the app has closed");
+  if (ran[1]) fs.rmSync(path.dirname(ran[1]), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "workbench_state.json"), "utf8"));
   check(JSON.stringify(saved).includes("Saved before updating"), "the library was saved before closing");
-  if (dry) fs.rmSync(dry.dir, { recursive: true, force: true });
 } catch (err) {
   console.log("FAIL  test crashed — " + (err && err.stack || err));
   failures++;

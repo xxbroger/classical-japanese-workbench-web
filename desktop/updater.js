@@ -237,7 +237,7 @@ async function install(release) {
     const ok = await verifyFile(exeFile, await fsp.readFile(sigFile, "utf8"), publicKey());
     if (!ok) throw new Error("The downloaded update could not be verified, so it was not installed.");
     progress.update(-1, "Installing…");
-    await runInstallerAfterQuit(exeFile, dir);
+    runInstallerOnQuit(exeFile, dir);
     progress.close();
     // Closing every window saves the library first (see saveBeforeClosing in main.js); then the app quits
     BrowserWindow.getAllWindows().forEach(w => { if (!w.isDestroyed()) w.close(); });
@@ -249,31 +249,17 @@ async function install(release) {
   }
 }
 
-// A hidden PowerShell waits for this app to exit, then runs the installer silently; the installer
-// opens the new version when it is done (--force-run). Paths go in environment variables, not code.
-async function runInstallerAfterQuit(exeFile, dir) {
-  const script = [
-    "$ErrorActionPreference = 'SilentlyContinue'",
-    "Wait-Process -Id ([int]$env:CJW_WAIT_PID) -Timeout 120",
-    "Start-Process -FilePath $env:CJW_INSTALLER -ArgumentList '/S','--updated','--force-run' -Wait",
-    "Start-Sleep -Seconds 5",
-    "Remove-Item -LiteralPath $env:CJW_UPDATE_DIR -Recurse -Force"
-  ].join("; ");
-  const env = { ...process.env, CJW_WAIT_PID: String(process.pid), CJW_INSTALLER: exeFile, CJW_UPDATE_DIR: dir };
-  if (testMode && process.env.CJW_UPDATE_DRY_RUN_FILE) {
-    // Test: record what would run instead of running it
-    fs.writeFileSync(process.env.CJW_UPDATE_DRY_RUN_FILE, JSON.stringify({ exeFile, dir, script, pid: process.pid }));
-    return;
-  }
-  const ps = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const child = spawn(ps, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script], {
-    env, detached: true, stdio: "ignore", windowsHide: true
+// Starts the installer as this app's very last step, when every window has closed and the library is
+// saved. It installs silently, waits for this app to be gone, and opens the new version (--force-run).
+// Start the .exe itself: a detached powershell.exe (or other console program) quits without running
+// anything, which is why updating never worked before 1.1.6.
+function runInstallerOnQuit(exeFile, dir) {
+  app.once("quit", () => {
+    // cwd: not the install folder, which the installer replaces
+    const child = spawn(exeFile, ["/S", "--updated", "--force-run"], { cwd: dir, detached: true, stdio: "ignore" });
+    child.once("error", () => {}); // too late to tell the user; the old version stays installed
+    child.unref();
   });
-  await new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("spawn", resolve);
-  });
-  child.unref();
 }
 
 // Removes downloads left over by an earlier update

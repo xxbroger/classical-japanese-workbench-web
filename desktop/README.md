@@ -81,8 +81,10 @@ Phase 6 (updates and GitHub builds):
 - `updater.js` mirrors the Mac's `UpdateManager.swift`: checks at launch (every 12 h, hourly with test builds) and
   from Help → Check for Updates…; Help → Receive Test Builds opts into pre-releases. Only `windows-v<version>`
   releases with `…-windows-setup.exe` + `.sig` count. The `.sig` (Ed25519 over the installer's SHA-256) must match
-  the Mac's public key (`update-key.js`). Then a hidden PowerShell waits for the app to quit (windows close and
-  save first), runs the installer with `/S --updated --force-run`, which reopens the app. Settings in
+  the Mac's public key (`update-key.js`). Then the windows close and save, and as its last step the app starts the
+  installer itself (detached, `/S --updated --force-run`), which reopens the app. Versions before 1.1.6 went through
+  a hidden, detached PowerShell, which never ran: they can't update themselves, so 1.1.6 or later has to be
+  installed once by hand from the download link. Settings in
   `update-settings.json` in the data folder. The development copy never checks by itself.
 - `scripts/sign-update.js` writes the `.sig` from the `CJW_SIGNING_KEY` environment variable; refuses a key that
   doesn't match `update-key.js`.
@@ -94,8 +96,9 @@ Phase 6 (updates and GitHub builds):
   `Classical-Japanese-Workbench-windows-setup.exe`, into the release tagged `windows-latest`, giving a permanent
   download link (`…/releases/download/windows-latest/Classical-Japanese-Workbench-windows-setup.exe`). Neither
   updater reads that release. The releases repo's `README.md` (its front page, for colleagues) links to it.
-- Test: `tests/updater.mjs` (local stand-in for GitHub, throwaway key, dry run; `CJW_UPDATE_*` variables are
-  honoured only by the development copy).
+- Tests: `tests/updater.mjs` (local stand-in for GitHub, throwaway key, harmless stand-in installer; `CJW_UPDATE_*`
+  variables are honoured only by the development copy). `tests/update-install.mjs` lets a packaged app update itself
+  with a real signed installer; it changes the installed app, so only the GitHub build runs it.
 
 Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents`,
 `windows-polish`, `memos`, `sidebar-import`, `ocr`, `updater` in `tests/`. Each uses its own throwaway folders, so

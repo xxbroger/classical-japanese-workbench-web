@@ -89,6 +89,9 @@ jobs:
           $v = (Get-Item $app).VersionInfo.ProductVersion
           Write-Host "Installed $v at $app"
           if (-not "$v".StartsWith('${{ steps.ver.outputs.version }}')) { Write-Error "Installed version $v"; exit 1 }
+          # The installed app must be able to update itself (Update and Restart) with this same installer
+          node tests/update-install.mjs "$exe" "$app" --close
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $un = Join-Path $env:LOCALAPPDATA 'Programs\classical-japanese-workbench\Uninstall Classical Japanese Workbench.exe'
           if (Test-Path $un) { Start-Process -FilePath $un -ArgumentList '/S' -Wait }
 
