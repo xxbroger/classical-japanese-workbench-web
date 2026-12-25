@@ -1207,6 +1207,16 @@
       this.dictById = new Map();
       this.assetDataUriCache = new Map();
       this.initialized = false;
+      // The Sentence Editor window has its own copy of this: pass changes of order and on/off between them
+      this.channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("cjw-dict-config") : null;
+      if (this.channel) this.channel.onmessage = (ev) => this._adoptConfig(ev.data);
+    }
+
+    _adoptConfig(config) {
+      if (!this.initialized || !config || !Array.isArray(config.orderIds) || !Array.isArray(config.disabledIds)) return;
+      this.config = config;
+      this._sortDictionaries(this.dictionaries);
+      window.dispatchEvent(new Event("cjw-dict-config-changed"));
     }
 
     async init(forceReload = false) {
@@ -1229,6 +1239,7 @@
       try {
         await idbPut(STORE_META, this.config, "config");
       } catch (_) {}
+      if (this.channel) this.channel.postMessage(this.config);
     }
 
     async _collectVirtualFilesFromHandle(dirHandle, prefix = "") {
@@ -1371,7 +1382,14 @@
         }
       }
 
-      loaded.sort((a, b) => {
+      this._sortDictionaries(loaded);
+      this.dictionaries = loaded;
+      this.dictById = byId;
+    }
+
+    // The user's order first, then the usual priority of well-known dictionaries, then by name
+    _sortDictionaries(list) {
+      list.sort((a, b) => {
         const ia = this.config.orderIds.indexOf(a.id);
         const ib = this.config.orderIds.indexOf(b.id);
         if (ia >= 0 && ib >= 0) return ia - ib;
@@ -1384,9 +1402,6 @@
         if (rankA !== rankB) return rankA - rankB;
         return a.displayName.localeCompare(b.displayName, "ja");
       });
-
-      this.dictionaries = loaded;
-      this.dictById = byId;
     }
 
     async reconnectPendingPermissions() {
@@ -1542,10 +1557,26 @@
       const tmp = curOrder[idx];
       curOrder[idx] = curOrder[target];
       curOrder[target] = tmp;
-      this.config.orderIds = curOrder;
-      await this._saveConfig();
-      await this._rebuildDictionaries(false);
+      await this._applyOrder(curOrder);
       return this.getListPayload();
+    }
+
+    // Saves a whole new priority order (drag and drop). Dictionaries missing from `ids` keep their
+    // relative order at the end.
+    async reorderDictionaries(ids) {
+      await this.init(false);
+      const order = Array.from(new Set(ids)).filter(id => this.dictById.has(id));
+      this.dictionaries.forEach(d => { if (!order.includes(d.id)) order.push(d.id); });
+      await this._applyOrder(order);
+      return this.getListPayload();
+    }
+
+    // `order` holds every loaded id once. Re-sorts in memory, so the dictionary files aren't read again.
+    async _applyOrder(order) {
+      this.dictionaries = order.map(id => this.dictById.get(id));
+      // Remember the place of dictionaries whose folder is missing right now (e.g. on an unplugged disk)
+      this.config.orderIds = order.concat(this.config.orderIds.filter(id => !order.includes(id)));
+      await this._saveConfig();
     }
 
     static cleanQuery(raw) {

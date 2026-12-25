@@ -448,7 +448,10 @@ window.undoAiRunChanges = function(runId) {
     try {
       const restoredDoc = normalizeDocSchema(JSON.parse(cp.touchedBeforeDocs[id]));
       const idx = (state.corpus || []).findIndex(d => d.id === id);
-      if (idx >= 0) state.corpus[idx] = restoredDoc;
+      if (idx >= 0) {
+        carryMemosOver(state.corpus[idx], restoredDoc);
+        state.corpus[idx] = restoredDoc;
+      }
       else state.corpus.push(restoredDoc);
     } catch (_) {}
   });
@@ -1286,23 +1289,20 @@ async function executeAgentToolCall(call, runId) {
 // ============================================================================
 
 window.toggleAiAgentPanel = function() {
-  const rail = document.getElementById("aiAgentRail");
-  const resizer = document.getElementById("aiAgentResizer");
-  const btn = document.getElementById("aiAgentToggleBtn");
-  if (!rail) return;
-  aiState.panelOpen = !aiState.panelOpen;
-  rail.classList.toggle("collapsed", !aiState.panelOpen);
-  if (resizer) resizer.classList.toggle("hidden", !aiState.panelOpen);
-  if (btn) btn.classList.toggle("active", aiState.panelOpen);
-
-  if (aiState.panelOpen) {
-    ensureAiConfigLoaded(false);
-    renderAiAgentHeaderControls();
-    renderAiAgentTranscript();
-    const inp = document.getElementById("aiAgentInput");
-    if (inp) inp.focus();
-  }
+  toggleSideRailTab("ai");
+  const inp = document.getElementById("aiAgentInput");
+  if (aiState.panelOpen && inp) inp.focus();
 };
+
+// Called by the sidebar (app.js) whenever its tabs change
+function onAiRailVisibility(visible) {
+  const wasOpen = aiState.panelOpen;
+  aiState.panelOpen = visible;
+  if (!visible || wasOpen) return;
+  ensureAiConfigLoaded(false);
+  renderAiAgentHeaderControls();
+  renderAiAgentTranscript();
+}
 
 function clearAiAgentChat() {
   if (aiState.running) return;
@@ -1338,7 +1338,7 @@ async function submitAiAgentMessage() {
     aiState.messages.push({
       id: "msg_" + Date.now(),
       role: "assistant",
-      text: `No API key is saved for **${prov.name}** yet. Click **API Keys** above (or press \`⌘,\` to open Settings) to save your provider key locally in this browser.`
+      text: `No API key is saved for **${prov.name}** yet. Click **API Keys** above (or press \`Ctrl+,\` to open Settings) to save your provider key locally in this browser.`
     });
     renderAiAgentTranscript();
     return;
@@ -1723,7 +1723,7 @@ window.runPdfAiExtraction = async function(resumeFromPage) {
   await ensureAiConfigLoaded(false);
   const prov = getActiveProviderInfo();
   if (prov.requiresKey && !prov.hasKey) {
-    alert(`Please configure your API key for ${prov.name} in Settings (⌘,) first.`);
+    alert(`Please configure your API key for ${prov.name} in Settings (Ctrl+,) first.`);
     return;
   }
 
@@ -1949,7 +1949,7 @@ window.runRawModalPdfExtraction = async function(targetLayer, resumeFromPage) {
   await ensureAiConfigLoaded(false);
   const prov = getActiveProviderInfo();
   if (prov.requiresKey && !prov.hasKey) {
-    alert(`Please configure your API key for ${prov.name} in Settings (⌘,) first.`);
+    alert(`Please configure your API key for ${prov.name} in Settings (Ctrl+,) first.`);
     return;
   }
 
@@ -2423,6 +2423,7 @@ function renderPdfExtractModalBody(statusMsg) {
   ` : "";
 
   body.innerHTML = `
+    ${!aiState.pdfExtracting ? `<div style="margin-bottom:8px;"><button type="button" class="btn btn-sm" onclick="openAiImportModal()" title="Let Claude, ChatGPT, Gemini or another AI extract the PDF, then paste its reply">No API key? Use an external AI…</button></div>` : ""}
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg-subtle);padding:9px 12px;border-radius:8px;border:1px solid var(--border);">
       <div style="min-width:0;">
         <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
@@ -2588,7 +2589,7 @@ window.runPdfNotesAiExtraction = async function(resumeFromPage) {
   await ensureAiConfigLoaded(false);
   const prov = getActiveProviderInfo();
   if (prov.requiresKey && !prov.hasKey) {
-    alert(`Please configure your API key for ${prov.name} in Settings (⌘,) first.`);
+    alert(`Please configure your API key for ${prov.name} in Settings (Ctrl+,) first.`);
     return;
   }
 

@@ -77,11 +77,15 @@ browser code. In a plain browser, `window.cjwNative` is absent and nothing chang
 
 ## 3. Shared interface code: keep both editions in step
 
-`app.js`, `sources.js`, `export.js`, `dictionary.js`, `ai-agent.js`, `styles.css` and `index.html` exist
-in both `src/` here and `Resources/WebUI/` in the Mac repo. They differ only where an edition needs to.
+`app.js`, `sources.js`, `export.js`, `dictionary.js`, `ai-agent.js`, `memos.js`, `ai-import.js`, `styles.css`
+and `index.html` exist in both `src/` here and `Resources/WebUI/` in the Mac repo. They differ only where an edition needs to.
 When you change one for a feature or fix that isn't platform-specific, port it to the other repo and
-mention it to the user. A push to the Mac repo's `main` makes a Mac test build automatically (see its
-`CLAUDE.md`).
+mention it to the user. A push to the Mac repo does **not** make a Mac test build: those come from
+`bash test-release.sh "What changed"`, run on the user's Mac when they ask for one (GitHub's Mac build is only a
+manual backup; see the Mac repo's `CLAUDE.md`). Here, a push to `main` still publishes a Windows test build (§5a).
+
+Bringing Mac changes over: merge, don't copy. For each shared file, three-way merge the last ported Mac commit,
+the new Mac commit and `src/` (`git merge-file`). Last ported: Mac `7e98252` (1.2.5), on 2026-12-25.
 
 Code that is inert on the web but used on Mac, and that Windows can reuse:
 - **Separate Sentence Editor window** (`IS_CW_POPOUT`, `popOutCompanionWindow`, `__cwApplyFromPopout`,
@@ -133,7 +137,7 @@ Agree the plan with the user before building. Suggested phases, each ending in s
 3. **Windows polish.**
    - Separate Sentence Editor window with Dock Bottom/Left.
    - Menus and shortcuts.
-   - App icon (from the Mac repo's `Resources/AppIcon.icns` or its `--generate-icns` drawing).
+   - App icon (from the Mac repo's `Resources/AppIcon.icns`).
 4. **OCR.**
    - Ship the official NDL Lite PARSeq ONNX model inside the app, so crop OCR works without the user
      picking model files. Custom v3 stays a "choose file" option.
@@ -187,6 +191,23 @@ Agree the plan with the user before building. Suggested phases, each ending in s
   `desktop/scripts/sign-update.js`, `.github/workflows/windows-test-build.yml` and
   `windows-release-to-everyone.yml` (details in `desktop/README.md`). Test: `desktop/tests/updater.mjs`.
   Secrets: `CJW_SIGNING_KEY` was already set in this repo; `RELEASES_TOKEN` must be added by the user.
+- Mac 1.2.5 brought over (2026-12-25; approved for a test build, not yet released to everyone):
+  - **Memo pages** (`memos.js`, `doc.memos`): private notes under a text, left out of exports unless ticked. Any
+    code that replaces a whole text object must keep its memos (`carryMemosOver` / `keepLocalMemos` in
+    `memos.js`), `normalizeDocSchema` must keep the field, and `text.md` is written with
+    `{ includeMemos: true }`. Windows versions built before this port drop memos when they save a shared library.
+    Unsaved edits left by such a version are recovered without wiping memos (`memos: true` mark in
+    `vault-browser.js`).
+  - One right sidebar (`#sideRail`) with Dictionary, AI and Notes tabs; `ai-import.js` (Extract and Import with
+    External AI, also in the File menu); kunten beside furigana; highlights inside 割注 and several notes on one
+    word; gear icon; owl logo (`src/app-icon.png`, `desktop/build/icon.*`).
+  - Actions added: `dictReorder` (`mdict-browser.js`; both windows share the order through a BroadcastChannel),
+    `cwPopoutRaise` (`main.js`: restore, show, focus), `openExternalLink` (http, https and mailto only).
+  - Windows-only: Electron has no `prompt()`, so ask for text with `window.__cjwAskText` (`electron-bridge.js`).
+    ⌘ in tooltips and placeholders becomes Ctrl by itself (`adaptShortcutTextForNonApple`); in other text write
+    Ctrl.
+  - Tests: `desktop/tests/memos.mjs`, `desktop/tests/sidebar-import.mjs`, and window-raise checks in
+    `editor-window.mjs`.
 
 Testing:
 - The interface can be tested headless (Playwright with a stubbed bridge).
@@ -311,7 +332,7 @@ simpler and uses the same key.
 
 ## 7. Builds through GitHub (like the Mac)
 
-Mirror the Mac repo's `.github/workflows/test-build.yml` and `release-to-everyone.yml`:
+Modelled on the Mac repo's `.github/workflows/test-build.yml` (since then only a manual backup there) and `release-to-everyone.yml`:
 - **On every push to `main`**:
   - Build the installer on `windows-latest`.
   - Version = `<major.minor from desktop/package.json>.<run number>`.

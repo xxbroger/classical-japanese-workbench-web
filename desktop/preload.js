@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld("cjwNative", {
   snapshotState: kind => ipcRenderer.invoke("cjw:snapshotState", String(kind || "")),
   openDataFolder: () => ipcRenderer.invoke("cjw:openDataFolder"),
 
+  // A web or mail link, opened outside the app
+  openExternalLink: url => ipcRenderer.invoke("cjw:openExternalLink", String(url)),
+
   // Save dialog + write
   exportFile: opts => ipcRenderer.invoke("cjw:exportFile", opts),
 

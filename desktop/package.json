@@ -10,11 +10,11 @@
     "prestart": "node scripts/fetch-ocr-model.js",
     "start": "electron .",
     "pretest": "node scripts/fetch-ocr-model.js",
-    "test": "node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs && node tests/ocr.mjs && node tests/updater.mjs",
+    "test": "node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs && node tests/memos.mjs && node tests/sidebar-import.mjs && node tests/ocr.mjs && node tests/updater.mjs",
     "test:editor": "node tests/editor-window.mjs",
     "predist": "node scripts/fetch-ocr-model.js",
     "dist": "electron-builder --win nsis --x64 --publish never",
-    "test:packaged": "set CJW_TEST_PACKAGED=1&& node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs && node tests/ocr.mjs"
+    "test:packaged": "set CJW_TEST_PACKAGED=1&& node tests/smoke.mjs && node tests/editor-window.mjs && node tests/native-files.mjs && node tests/ai-keys.mjs && node tests/cli-agents.mjs && node tests/windows-polish.mjs && node tests/memos.mjs && node tests/sidebar-import.mjs && node tests/ocr.mjs"
   },
   "devDependencies": {
     "electron": "45.7.0",

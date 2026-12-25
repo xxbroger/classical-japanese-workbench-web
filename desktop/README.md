@@ -98,4 +98,5 @@ Phase 6 (updates and GitHub builds):
   honoured only by the development copy).
 
 Tests (`npm.cmd test` runs all): `smoke`, `editor-window`, `native-files`, `ai-keys`, `cli-agents`,
-`windows-polish`, `ocr`, `updater` in `tests/`.
+`windows-polish`, `memos`, `sidebar-import`, `ocr`, `updater` in `tests/`. Each uses its own throwaway folders, so
+several can run at once, except `editor-window`, which needs the keyboard focus to itself.

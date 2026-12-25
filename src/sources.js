@@ -514,11 +514,12 @@ window.openDocWithSourceViewer = function(docId) {
 window.buildBannerSourceActionsHtml = function(doc) {
   if (!doc) return "";
   const count = Array.isArray(doc.witnesses) ? doc.witnesses.length : 0;
+  if (!count) return ""; // the Add menu attaches the first file
   const finderBtn = "";
   return `
     <button type="button" class="tb-btn tb-ghost-action" onclick="openManageSourcesModal('${escapeHtml(doc.id).replace(/'/g, "\\'")}')" title="Attach or manage PDFs and images (⌥⌘O)">
       <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.6 5.2L6.4 10.4C5.6 11.2 4.3 11.2 3.5 10.4C2.7 9.6 2.7 8.3 3.5 7.5L9.1 1.9C10.3 0.7 12.2 0.7 13.4 1.9C14.6 3.1 14.6 5 13.4 6.2L7.7 11.9C6.1 13.5 3.5 13.5 1.9 11.9"/></svg>
-      <span>${count > 0 ? `Attachments (${count})` : "+ Attach File"}</span>
+      <span>Attachments (${count})</span>
     </button>
     ${finderBtn}
   `;
@@ -721,11 +722,11 @@ function applySourceDockPlacement() {
     split.insertBefore(pane, stageBody);
     split.insertBefore(resizer, stageBody);
   } else {
-    // Dock immediately to the right of stageBody (before notesRailResizer)
-    const notesResizer = document.getElementById("notesRailResizer");
-    if (notesResizer && notesResizer.parentNode === split) {
-      split.insertBefore(resizer, notesResizer);
-      split.insertBefore(pane, notesResizer);
+    // Dock immediately to the right of stageBody (before the right sidebar)
+    const railResizer = document.getElementById("sideRailResizer");
+    if (railResizer && railResizer.parentNode === split) {
+      split.insertBefore(resizer, railResizer);
+      split.insertBefore(pane, railResizer);
     } else {
       split.appendChild(resizer);
       split.appendChild(pane);
@@ -1792,11 +1793,7 @@ window.revealTrainingCorrectionsInFinder = async function() {
 
 window.lookupMetomCandidateInDict = function(ch) {
   if (!ch) return;
-  if (typeof performQuickDictLookup === "function") {
-    performQuickDictLookup(ch, null);
-  } else if (typeof openDictionaryPanel === "function") {
-    openDictionaryPanel("search");
-  }
+  lookUpInDictionary(ch, null);
 };
 
 window.insertOrCopyMetomCandidate = function(ch, btnEl) {

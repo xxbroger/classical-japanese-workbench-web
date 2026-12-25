@@ -109,7 +109,7 @@ function uint8ArrayToBase64(bytes) {
   return btoa(binary);
 }
 
-const EXPORT_FURIGANA_RE = /(?:[｜|]([^｜|（）()<>《》\r\n]+)|([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g;
+const EXPORT_FURIGANA_RE = /\^(?:[一二三四上中下甲乙丙丁天地人]レ?|レ)|(?:[｜|]([^｜|（）()<>《》\r\n]+)|([\u4e00-\u9faf\u3400-\u4dbf々ヶ]+))(?:（([ぁ-んァ-ヶー・]+)）|\(([ぁ-んァ-ヶー・]+)\))/g;
 const EXPORT_KUNTEN_UNI_MAP = {
   "㆑": "レ", "㆒": "一", "㆓": "二", "㆔": "三", "㆕": "四",
   "㆖": "上", "㆗": "中", "㆘": "下", "㆙": "甲", "㆚": "乙",
@@ -151,7 +151,7 @@ function formatJapaneseRubyForMarkdown(raw) {
     return `\uE000WMD_${idx}\uE001`;
   });
   return withSlots
-    .replace(EXPORT_FURIGANA_RE, (_, markedBase, kanjiBase, r1, r2) => `<ruby>${markedBase || kanjiBase}<rt>${r1 || r2}</rt></ruby>`)
+    .replace(EXPORT_FURIGANA_RE, (all, markedBase, kanjiBase, r1, r2) => all[0] === "^" ? all : `<ruby>${markedBase || kanjiBase}<rt>${r1 || r2}</rt></ruby>`)
     .replace(/\^((?:[一二三四上中下甲乙丙丁天地人]レ?)|レ)/g, (_, k) => `<sub>${k}</sub>`)
     .replace(/([\u3190-\u319f]+)/g, (_, k) => `<sub>${normalizeExportKaeri(k)}</sub>`)
     .replace(/_([ァ-ヶーぁ-ん]+)/g, (_, o) => `<sup>${o}</sup>`)
@@ -161,7 +161,7 @@ function formatJapaneseRubyForMarkdown(raw) {
 function wTextRun(text, opts) {
   const o = opts || {};
   let rPr = "";
-  // Strict OOXML <w:rPr> child element order: rFonts -> b -> i -> color -> spacing -> position -> sz -> szCs -> vertAlign
+  // Strict OOXML <w:rPr> child element order: rFonts -> b -> i -> strike -> color -> spacing -> position -> sz -> szCs -> u -> vertAlign
   if (o.font || o.eaFont) {
     const f = o.font || "Georgia";
     const ea = o.eaFont || o.font || "Hiragino Mincho ProN";
@@ -169,10 +169,12 @@ function wTextRun(text, opts) {
   }
   if (o.bold) rPr += "<w:b/>";
   if (o.italic) rPr += "<w:i/>";
+  if (o.strike) rPr += "<w:strike/>";
   if (o.color) rPr += `<w:color w:val="${o.color}"/>`;
   if (typeof o.spacing === "number" && o.spacing !== 0) rPr += `<w:spacing w:val="${Math.round(o.spacing)}"/>`;
   if (typeof o.position === "number" && o.position !== 0) rPr += `<w:position w:val="${Math.round(o.position)}"/>`;
   if (o.size) rPr += `<w:sz w:val="${o.size}"/><w:szCs w:val="${o.size}"/>`;
+  if (o.underline) rPr += `<w:u w:val="single"/>`;
   if (o.subscript) rPr += `<w:vertAlign w:val="subscript"/>`;
   else if (o.superscript) rPr += `<w:vertAlign w:val="superscript"/>`;
   const rPrXml = rPr ? `<w:rPr>${rPr}</w:rPr>` : "";
@@ -311,6 +313,7 @@ function buildDocxUint8Array(doc, exportOpts) {
       if (o.line !== undefined) attrs.push(`w:line="${o.line}" w:lineRule="auto"`);
       pPr += `<w:spacing ${attrs.join(" ")}/>`;
     }
+    if (o.indent) pPr += `<w:ind w:left="${o.indent}"/>`;
     const pPrXml = pPr ? `<w:pPr>${pPr}</w:pPr>` : "";
     return `<w:p>${pPrXml}${runsXml}</w:p>`;
   };
@@ -319,7 +322,12 @@ function buildDocxUint8Array(doc, exportOpts) {
   const wordFootnotes = [];
   const buildRunsWithFnInsertions = (rawText, isJapanese, insertions, isVertical) => {
     const text = rawText || "";
-    const sorted = (insertions || []).slice().sort((a, b) => (a.pos - b.pos) || (a.fn.num - b.fn.num));
+    // A footnote inside a 割注 goes right after it: Word can't put one in the middle
+    const blocks = isJapanese ? findWarichuRanges(text) : [];
+    const sorted = (insertions || []).map(ins => {
+      const w = blocks.find(x => ins.pos > x.s && ins.pos < x.e);
+      return w ? { ...ins, pos: w.e } : ins;
+    }).sort((a, b) => (a.pos - b.pos) || (a.fn.num - b.fn.num));
     const jpRunOpts = { size: 22, isVertical: Boolean(isVertical) };
     let runs = "";
     let cursor = 0;
@@ -439,6 +447,10 @@ function buildDocxUint8Array(doc, exportOpts) {
       pXml.push(makeP(enRuns, { spaceAfter: 160, line: 320 }));
     });
     docBlocks.push({ dir: "horizontal", paras: pXml });
+  }
+
+  if (exportOpts && exportOpts.includeMemos && getDocMemos(doc).length) {
+    docBlocks.push({ dir: "horizontal", paras: buildMemosDocxParagraphs(doc, makeP) });
   }
 
   if (docBlocks.length > 0) {
@@ -583,8 +595,13 @@ function collectRelevantKunSelections(doc) {
   return out;
 }
 
-function buildMarkdownExportString(doc) {
-  if (!doc) return "";
+// Memos are private: they are left out, of the readable part and the embedded data alike, unless
+// `includeMemos` is set (the user ticked the box, or this is the user's own vault file)
+function buildMarkdownExportString(sourceDoc, opts) {
+  if (!sourceDoc) return "";
+  const includeMemos = Boolean(opts && opts.includeMemos);
+  const doc = { ...sourceDoc };
+  if (!includeMemos) delete doc.memos;
   let md = `# ${doc.title}\n`;
   if ((doc.author || "").trim()) md += `${doc.author}\n`;
   md += `\n`;
@@ -616,6 +633,8 @@ function buildMarkdownExportString(doc) {
     }).join("\n") + `\n\n`;
   }
 
+  md += buildMemosMarkdown(doc);
+
   // Embed lossless single-document state inside an HTML comment (hidden in Markdown viewers)
   // so another Classical Japanese Workbench user can import this .md with 100% fidelity.
   const payload = {
@@ -628,6 +647,22 @@ function buildMarkdownExportString(doc) {
   const safeJson = JSON.stringify(payload).replace(/-->/g, "--\\u003e");
   md += `${CJW_MD_DATA_START}\n${safeJson}\n${CJW_MD_DATA_END}\n`;
   return md;
+}
+
+// Off again each time the export window opens
+let exportIncludeMemos = false;
+
+function exportMemosRowHtml(doc) {
+  const n = getDocMemos(doc).length;
+  if (!n) return "";
+  return `
+        <label class="settings-card-row" style="cursor:pointer;">
+          <div>
+            <strong>Include memos (${n})</strong>
+            <div class="settings-card-sub">Memos are private and left out unless you tick this</div>
+          </div>
+          <input type="checkbox" ${exportIncludeMemos ? "checked" : ""} onchange="exportIncludeMemos = this.checked">
+        </label>`;
 }
 
 const docxExportPrefs = {
@@ -694,6 +729,7 @@ function renderDocxExportModalBody() {
           <span style="font-size:12px;color:var(--ink-muted);font-weight:500;">Horizontal</span>
         </div>
       ` : ""}
+      ${exportMemosRowHtml(doc)}
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
       <button type="button" class="btn" onclick="closeDocxExportModal()">Cancel</button>
@@ -708,7 +744,8 @@ async function confirmDocxExport() {
   closeDocxExportModal();
   const bytes = buildDocxUint8Array(doc, {
     primaryDir: docxExportPrefs.primaryDir,
-    kakikudashiDir: docxExportPrefs.kakikudashiDir
+    kakikudashiDir: docxExportPrefs.kakikudashiDir,
+    includeMemos: exportIncludeMemos
   });
   if (!bytes) return;
   const safeId = (doc.id || "text").replace(/[^a-zA-Z0-9._-]+/g, "_");
@@ -736,6 +773,8 @@ async function confirmDocxExport() {
 }
 
 async function exportWordDocx() {
+  flushMemoEditor();
+  exportIncludeMemos = false;
   const doc = getActiveDoc();
   if (!doc) return;
   const modal = document.getElementById("docxExportModal");
@@ -743,14 +782,33 @@ async function exportWordDocx() {
     await confirmDocxExport();
     return;
   }
+  document.getElementById("docxExportModalTitle").textContent = "Export Word Document (.docx)";
   renderDocxExportModalBody();
   modal.classList.add("open");
 }
 
+// Texts with memos ask first whether to include them; others go straight to the save window
 async function exportMarkdown() {
+  flushMemoEditor();
+  exportIncludeMemos = false;
   const doc = getActiveDoc();
   if (!doc) return;
-  const md = buildMarkdownExportString(doc);
+  if (!getDocMemos(doc).length) { await confirmMarkdownExport(); return; }
+  document.getElementById("docxExportModalTitle").textContent = "Export Markdown (.md)";
+  document.getElementById("docxExportModalBody").innerHTML = `
+    <div class="settings-card-group" style="margin-bottom:0;">${exportMemosRowHtml(doc)}</div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+      <button type="button" class="btn" onclick="closeDocxExportModal()">Cancel</button>
+      <button type="button" class="btn active" onclick="confirmMarkdownExport()">Export .md…</button>
+    </div>`;
+  document.getElementById("docxExportModal").classList.add("open");
+}
+
+async function confirmMarkdownExport() {
+  const doc = getActiveDoc();
+  if (!doc) return;
+  closeDocxExportModal();
+  const md = buildMarkdownExportString(doc, { includeMemos: exportIncludeMemos });
   const cleanTitle = String(doc.title || doc.id || "text")
     .split("—")[0]
     .trim()
@@ -817,6 +875,51 @@ function parseMarkdownRubyToParens(str) {
     });
 }
 
+// Links 書き下し and English to the sentences of 原文 when the counts agree
+function buildImportedSentMeta(pText, kkText, enText) {
+  const splitEnSentences = (txt) => {
+    const s = String(txt || "").trim();
+    if (!s) return [];
+    const spans = [];
+    const re = /[^.!?]+(?:[.!?]+["'”’\])]*)?/g;
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      const seg = m[0].trim();
+      if (!seg) continue;
+      const start = s.indexOf(seg, m.index);
+      spans.push({ start, end: start + seg.length, snapshot: seg });
+    }
+    return spans;
+  };
+
+  const pUnits = (typeof splitByMaru === "function") ? splitByMaru(pText) : (pText ? [{ text: pText }] : []);
+  const slotCount = Math.max(1, pUnits.length);
+  const kkUnits = (typeof splitByMaru === "function" && kkText) ? splitByMaru(kkText) : [];
+  const enUnits = enText ? splitEnSentences(enText) : [];
+
+  const sentMeta = [];
+  for (let s = 0; s < slotCount; s++) {
+    let kkRanges = [];
+    let enRanges = [];
+    if (kkText) {
+      if (kkUnits.length === slotCount && kkUnits[s]) {
+        kkRanges = [{ start: kkUnits[s].start, end: kkUnits[s].end, snapshot: kkUnits[s].text }];
+      } else if (slotCount === 1) {
+        kkRanges = [{ start: 0, end: kkText.length, snapshot: kkText }];
+      }
+    }
+    if (enText) {
+      if (enUnits.length === slotCount && enUnits[s]) {
+        enRanges = [enUnits[s]];
+      } else if (slotCount === 1) {
+        enRanges = [{ start: 0, end: enText.length, snapshot: enText }];
+      }
+    }
+    sentMeta.push({ kkRanges, enRanges, notes: [] });
+  }
+  return sentMeta;
+}
+
 function parsePlainMarkdownToDoc(mdStr, filename) {
   const raw = String(mdStr || "").replace(/\r\n/g, "\n");
   const titleMatch = raw.match(/^#\s+(.+)$/m);
@@ -867,52 +970,13 @@ function parsePlainMarkdownToDoc(mdStr, filename) {
     primBlocks = splitBlocks(bodyOnly);
   }
 
-  const splitEnSentences = (txt) => {
-    const s = String(txt || "").trim();
-    if (!s) return [];
-    const spans = [];
-    const re = /[^.!?]+(?:[.!?]+["'”’\])]*)?/g;
-    let m;
-    while ((m = re.exec(s)) !== null) {
-      const seg = m[0].trim();
-      if (!seg) continue;
-      const start = s.indexOf(seg, m.index);
-      spans.push({ start, end: start + seg.length, snapshot: seg });
-    }
-    return spans;
-  };
-
   const maxLen = Math.max(1, primBlocks.length, kkBlocks.length, enBlocks.length);
   const paragraphs = [];
   for (let i = 0; i < maxLen; i++) {
     const pText = primBlocks[i] || "";
     const kkText = kkBlocks[i] || "";
     const enText = enBlocks[i] || "";
-    const pUnits = (typeof splitByMaru === "function") ? splitByMaru(pText) : (pText ? [{ text: pText }] : []);
-    const slotCount = Math.max(1, pUnits.length);
-    const kkUnits = (typeof splitByMaru === "function" && kkText) ? splitByMaru(kkText) : [];
-    const enUnits = enText ? splitEnSentences(enText) : [];
-
-    const sentMeta = [];
-    for (let s = 0; s < slotCount; s++) {
-      let kkRanges = [];
-      let enRanges = [];
-      if (kkText) {
-        if (kkUnits.length === slotCount && kkUnits[s]) {
-          kkRanges = [{ start: kkUnits[s].start, end: kkUnits[s].end, snapshot: kkUnits[s].text }];
-        } else if (slotCount === 1) {
-          kkRanges = [{ start: 0, end: kkText.length, snapshot: kkText }];
-        }
-      }
-      if (enText) {
-        if (enUnits.length === slotCount && enUnits[s]) {
-          enRanges = [enUnits[s]];
-        } else if (slotCount === 1) {
-          enRanges = [{ start: 0, end: enText.length, snapshot: enText }];
-        }
-      }
-      sentMeta.push({ kkRanges, enRanges, notes: [] });
-    }
+    const sentMeta = buildImportedSentMeta(pText, kkText, enText);
 
     paragraphs.push({
       id: `p${i + 1}`,
@@ -1064,6 +1128,10 @@ window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {
     }
   }
 
+  if (!importedDoc && looksLikeAiImportMarkdown(text)) {
+    openAiImportWithText(text, filename, typeof targetFolder === "string" ? targetFolder : "");
+    return;
+  }
   if (!importedDoc) {
     importedDoc = parsePlainMarkdownToDoc(text, filename);
   }
@@ -1089,6 +1157,7 @@ window.applyImportedMarkdownString = function(mdStr, filename, targetFolder) {
       `"${normalized.title}" already exists in your library.\n\nClick OK to replace your existing copy, or Cancel to import it as a separate new copy.`
     );
     if (replaceExisting) {
+      keepLocalMemos(state.corpus[existingIdx], normalized);
       state.corpus[existingIdx] = normalized;
     } else {
       normalized.id = "doc_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
@@ -1214,7 +1283,10 @@ window.applyImportedJsonString = async function(rawJsonStr) {
       pushUndoSnapshot("Merge JSON texts", "");
       normalizedList.forEach(newDoc => {
         const i = state.corpus.findIndex(d => d.id === newDoc.id);
-        if (i >= 0) state.corpus[i] = newDoc;
+        if (i >= 0) {
+          keepLocalMemos(state.corpus[i], newDoc);
+          state.corpus[i] = newDoc;
+        }
         else state.corpus.push(newDoc);
         if (newDoc.folder) ensureLibraryFolderRecorded(newDoc.folder, newDoc.libraryId);
       });
@@ -1267,6 +1339,7 @@ window.applyImportedJsonString = async function(rawJsonStr) {
           const idx = state.corpus.findIndex(d => d.id === docCopy.id);
           if (idx >= 0) {
             if (choice.replaceMatching) {
+              keepLocalMemos(state.corpus[idx], docCopy);
               state.corpus[idx] = docCopy;
               replaced++;
             } else {

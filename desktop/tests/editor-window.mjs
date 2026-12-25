@@ -84,6 +84,33 @@ try {
     check(followed, "editor window follows the sentence chosen in the main window");
   }
 
+  // ---- Clicking a sentence brings the editor window back to the front ------
+  const editorState = () => app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find(x => x.getTitle().startsWith("Sentence Editor"));
+    return { minimized: w.isMinimized(), focused: w.isFocused() };
+  });
+  const inFront = async () => {
+    for (let i = 0; i < 30; i++) {
+      const st = await editorState();
+      if (!st.minimized && (st.focused || !hasFocus)) return true;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    return false;
+  };
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith("Sentence Editor")).focus());
+  await main.waitForTimeout(400);
+  // Windows may refuse the app the keyboard focus (e.g. on GitHub's build machine): then check only "not minimized"
+  const hasFocus = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow() !== null);
+  if (!hasFocus) console.log("NOTE  Windows didn't give the app the focus; focus itself is not checked");
+  check(!(await editorState()).focused, "clicking the main window puts the editor behind it");
+  await sents.first().click();
+  check(await inFront(), "choosing a sentence brings the editor window to the front", JSON.stringify(await editorState()));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.getTitle().startsWith("Sentence Editor")).minimize());
+  await main.waitForTimeout(600);
+  check((await editorState()).minimized, "editor window minimized");
+  await sents.nth(1).click();
+  check(await inFront(), "…also when it was minimized", JSON.stringify(await editorState()));
+
   // ---- Next › in the editor window: the main window follows -----------------
   const before = await main.evaluate(() => `${activeSelection.paraId}|${activeSelection.idx}`);
   await editor.evaluate(() => { stepCompanionSentence(1); });

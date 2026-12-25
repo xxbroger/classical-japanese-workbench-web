@@ -254,7 +254,7 @@
 
   function buildTextMd(doc, textDir) {
     const clone = toTextRelative(doc, textDir);
-    let md = typeof buildMarkdownExportString === "function" ? buildMarkdownExportString(clone) : ""; // eslint-disable-line no-undef
+    let md = typeof buildMarkdownExportString === "function" ? buildMarkdownExportString(clone, { includeMemos: true }) : ""; // eslint-disable-line no-undef
     // Pretty-print the embedded JSON (friendlier diffs for git / sync tools); drop the volatile timestamp
     const s = md.indexOf(DATA_START);
     const e = s >= 0 ? md.indexOf(DATA_END, s) : -1;
@@ -638,7 +638,7 @@
     const st = liveState();
     if (st) {
       const dirty = dirtyDocIds(st);
-      if (dirty.ids.length || dirty.deleted.length) H().kvSet(KV_PENDING, Object.assign({ at: Date.now() }, dirty)).catch(() => {});
+      if (dirty.ids.length || dirty.deleted.length) H().kvSet(KV_PENDING, Object.assign({ at: Date.now(), memos: true }, dirty)).catch(() => {});
     }
     if (V.flushTimer) clearTimeout(V.flushTimer);
     V.flushTimer = setTimeout(() => { V.flushTimer = null; flushNow(); }, 450);
@@ -679,6 +679,8 @@
       const doc = cached.corpus.find(d => d.id === id);
       if (!doc) return;
       const i = st.corpus.findIndex(d => d.id === id);
+      // Versions before memos (no `memos` mark) dropped them from their copy: keep the ones in the vault
+      if (i >= 0 && !pending.memos && typeof keepLocalMemos === "function") keepLocalMemos(st.corpus[i], doc); // eslint-disable-line no-undef
       if (i >= 0) st.corpus[i] = doc; else st.corpus.push(doc);
       changed = true;
     });

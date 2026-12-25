@@ -1596,6 +1596,11 @@
         return dictMgr.moveDictionary(body.id || "", Number(body.direction) || 0);
       }
 
+      case "dictReorder": {
+        if (!dictMgr) return { dictionaries: [], folders: [] };
+        return dictMgr.reorderDictionaries(Array.isArray(body.ids) ? body.ids.map(String) : []);
+      }
+
       // --- Multi-Provider Browser AI ---
       case "aiGetConfig":
         return getAiConfigPayload();
@@ -1718,28 +1723,31 @@
   function adaptShortcutTextForNonApple(str) {
     if (!str || isApplePlatform) return str;
     return String(str)
+      .replace(/⌘-click/g, "Ctrl+click")
       .replace(/⌃⌘([A-Z0-9,])/g, "Ctrl+Alt+$1")
       .replace(/⌥⌘([A-Z0-9,])/g, "Ctrl+Alt+$1")
       .replace(/⇧⌘([A-Z0-9,])/g, "Ctrl+Shift+$1")
-      .replace(/⌘([A-Z0-9,+=-])/g, "Ctrl+$1");
+      .replace(/⌘([A-Z0-9,+=-])/g, "Ctrl+$1")
+      .replace(/⌥([0-9])/g, "Alt+$1")
+      .replace(/⇧↵/g, "Shift+Enter");
   }
 
   function applyNonAppleShortcutLabels(rootEl) {
     if (isApplePlatform || !rootEl) return;
     const scope = rootEl.querySelectorAll ? rootEl : document;
+    if (scope !== document) applyNonAppleShortcutAttrs(scope);
     scope.querySelectorAll(".dropdown-shortcut").forEach(el => {
       const next = adaptShortcutTextForNonApple(el.textContent);
       if (next !== el.textContent) el.textContent = next;
     });
-    scope.querySelectorAll("[title]").forEach(el => {
-      const cur = el.getAttribute("title");
+    scope.querySelectorAll("[title], input[placeholder]").forEach(applyNonAppleShortcutAttrs);
+  }
+
+  function applyNonAppleShortcutAttrs(el) {
+    ["title", "placeholder"].forEach(name => {
+      const cur = el.getAttribute(name);
       const next = adaptShortcutTextForNonApple(cur);
-      if (next !== cur) el.setAttribute("title", next);
-    });
-    scope.querySelectorAll("input[placeholder]").forEach(el => {
-      const cur = el.getAttribute("placeholder");
-      const next = adaptShortcutTextForNonApple(cur);
-      if (next !== cur) el.setAttribute("placeholder", next);
+      if (next !== cur) el.setAttribute(name, next);
     });
   }
 
@@ -1748,12 +1756,13 @@
       applyNonAppleShortcutLabels(document);
       const obs = new MutationObserver((mutations) => {
         for (const m of mutations) {
+          if (m.type === "attributes") applyNonAppleShortcutAttrs(m.target);
           for (const node of m.addedNodes) {
             if (node && node.nodeType === 1) applyNonAppleShortcutLabels(node);
           }
         }
       });
-      obs.observe(document.body, { childList: true, subtree: true });
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["title", "placeholder"] });
     }
 
     // Close Browser Storage modal on Escape
@@ -1773,7 +1782,7 @@
       const key = (e.key || "").toLowerCase();
       const code = e.code || "";
       const activeTag = (document.activeElement && document.activeElement.tagName) || "";
-      const inTextInput = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+      const inTextInput = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT" || Boolean(document.activeElement && document.activeElement.isContentEditable);
 
       // ⌥⌘D / Ctrl+Alt+D -> Toggle Dictionary Panel
       if (mod && alt && !shift && (code === "KeyD" || key === "d")) {

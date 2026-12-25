@@ -414,6 +414,11 @@
       return { ok: true };
     },
 
+    // A link in a memo: opens in the default browser or mail app
+    openExternalLink(msg) {
+      return native.openExternalLink(String(msg.url || ""));
+    },
+
     exportFile(msg) {
       return native.exportFile({
         suggestedName: msg.suggestedName,
@@ -514,8 +519,9 @@
   window.__CJW_CAN_POPOUT__ = true;
   const popout = (msg) => track(Promise.resolve(native.popout(msg.action, msg)));
 
-  // Main window: open / follow / update / close the editor window
-  ["cwPopoutOpen", "cwPopoutFocus", "cwPopoutClose", "cwPopoutPushDoc"].forEach(a => { nativeActions[a] = popout; });
+  // Main window: open / follow / bring forward / update / close the editor window
+  const MAIN_WINDOW_ACTIONS = ["cwPopoutOpen", "cwPopoutFocus", "cwPopoutRaise", "cwPopoutClose", "cwPopoutPushDoc"];
+  MAIN_WINDOW_ACTIONS.forEach(a => { nativeActions[a] = popout; });
 
   if (IS_EDITOR_WINDOW) {
     // The editor window never saves or opens the vault: it starts from the main window's library,
@@ -536,7 +542,7 @@
       cwPopoutFocusChanged: popout,
       cwPopoutDock: popout
     });
-    ["cwPopoutOpen", "cwPopoutFocus", "cwPopoutClose", "cwPopoutPushDoc"].forEach(a => {
+    MAIN_WINDOW_ACTIONS.forEach(a => {
       nativeActions[a] = () => Promise.reject(new Error("Not available in the editor window"));
     });
   }
@@ -552,6 +558,45 @@
     }
     return browserPost(msg);
   };
+
+  // Dictionary order or on/off changed in the other window (mdict-browser.js): show the new list here too
+  window.addEventListener("cjw-dict-config-changed", async () => {
+    if (typeof dictState === "undefined" || !dictState.loadedList) return; // eslint-disable-line no-undef
+    const res = await handlers.postMessage({ action: "dictList" });
+    dictState.dictionaries = res.dictionaries; // eslint-disable-line no-undef
+    applyDictOrderToViews(); // eslint-disable-line no-undef
+  });
+
+  // --------------------------------------------------------------------------
+  // Asks for one line of text, like prompt(), which Electron doesn't have.
+  // Resolves to the text, or null if cancelled.
+  // --------------------------------------------------------------------------
+  window.__cjwAskText = (message, value) => new Promise(resolve => {
+    const el = document.createElement("div");
+    el.className = "modal-backdrop open";
+    el.id = "cjwAskText";
+    el.innerHTML = `
+      <form class="modal-card" style="width:min(460px,94vw);" role="dialog" aria-modal="true">
+        <div class="modal-body">
+          <label for="cjwAskTextInput"></label>
+          <input type="text" id="cjwAskTextInput" class="pdf-dest-select" spellcheck="false" autocomplete="off">
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn">Cancel</button>
+            <button type="submit" class="btn active">OK</button>
+          </div>
+        </div>
+      </form>`;
+    const input = el.querySelector("input");
+    const done = (answer) => { el.remove(); resolve(answer); };
+    el.querySelector("label").textContent = message;
+    input.value = value || "";
+    el.querySelector("button").onclick = () => done(null);
+    el.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); done(input.value); };
+    el.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === "Escape") done(null); };
+    document.body.appendChild(el);
+    input.focus();
+    input.select();
+  });
 
   // --------------------------------------------------------------------------
   // Network: requests to other sites (AI providers, Ollama, local helpers) go through the app,

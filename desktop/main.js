@@ -340,6 +340,11 @@ function registerIpc() {
     return { ok: !err, path: DATA_DIR };
   });
 
+  ipcMain.handle("cjw:openExternalLink", (_e, url) => {
+    if (/^(https?:\/\/|mailto:)\S+$/i.test(url)) shell.openExternal(url);
+    return { ok: true };
+  });
+
   ipcMain.handle("cjw:exportFile", async (e, opts) => {
     const o = opts || {};
     const fileType = String(o.fileType || "txt");
@@ -432,6 +437,7 @@ function buildMenu() {
         { type: "separator" },
         { label: "Attach / Manage Attachments…", ...page("CmdOrCtrl+Alt+O"), click: call("openManageSourcesModal") },
         { label: "Extract Text from PDF with AI…", ...page("CmdOrCtrl+Shift+P"), click: call("openPdfExtractModal") },
+        { label: "Extract and Import with External AI…", click: call("openAiImportModal") },
         { label: "Feed / Edit Raw Text…", ...page("CmdOrCtrl+Shift+R"), click: call("openRawTextModal") },
         { label: "Edit Text Info…", ...page("CmdOrCtrl+I"), click: call("openEditDocInfoModal") },
         { type: "separator" },
@@ -661,15 +667,19 @@ function callEditor(fn, payload) {
   return callPage(editorWindow, fn, payload);
 }
 
+function raiseEditorWindow() {
+  if (editorWindow.isMinimized()) editorWindow.restore();
+  editorWindow.show();
+  editorWindow.focus();
+}
+
 function openEditorWindow(stateJson, focus) {
   editorStateJson = typeof stateJson === "string" ? stateJson : null;
   editorFocus = focus && typeof focus === "object" ? focus : null;
   if (editorWindow && !editorWindow.isDestroyed()) {
     setEditorTitle(editorFocus && editorFocus.docTitle);
     if (editorFocus) callEditor("__cwPopoutFocus", editorFocus);
-    if (editorWindow.isMinimized()) editorWindow.restore();
-    editorWindow.show();
-    editorWindow.focus();
+    raiseEditorWindow();
     return;
   }
 
@@ -785,6 +795,11 @@ function registerEditorWindowIpc() {
           setEditorTitle(b.focus.docTitle);
           await callEditor("__cwPopoutFocus", b.focus);
         }
+        return { ok: true, isOpen: Boolean(editorWindow) };
+      case "cwPopoutRaise":
+        // A sentence was chosen while the editor is behind this window or minimized. A window that is
+        // still loading comes to the front by itself.
+        if (editorLoaded && editorWindow && !editorWindow.isDestroyed()) raiseEditorWindow();
         return { ok: true, isOpen: Boolean(editorWindow) };
       case "cwPopoutClose":
         setImmediate(() => { closeEditorWindow(); });
